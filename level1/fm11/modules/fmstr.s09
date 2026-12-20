@@ -1,0 +1,691 @@
+; FMSTR.S09 - (copy of MS-DOS/v4.0/FM11/src/fmstr.s09 of the FM-11 MS-DOS port: keep the two the same, but for 0Eh 0Fh, only here) a text console for the FM-11 sub CPU with the FM control codes and Shift-JIS (a routine for the sub CPU; assembled with lwasm --format=raw,
+; built to fmstr.bin and included in the console driver scfm11 (KANJI=1), which moves it into the sub CPU at its Init with TEST/MOVE).  The screen is the text VRAM ($8000, 80x25, character + attribute) for
+; the single bytes and the graphic screen (3 planes, the kanji ROM) for the full-width characters.
+;
+; Entries (JSR from a TEST command; the parameters are in the shared RAM at $9F8F, right behind a 13-byte command block):
+;   $90C0  run:  n (1-109), then n bytes to show
+;   $90C3  init: attribute, flags (bit 0 = Shift-JIS); takes the cursor from the CRTC (R14/R15, $AFE0 bit 5; the display start taken as 0), forgets the kanji
+; Both leave the cursor in the shared RAM: $9FFE = column, $9FFF = row (the 8088 side moves the cursor of the sub ROM there with the SBA of a PUT).
+;
+; The bytes (the FM-11 PUT conventions):
+;   20h-FFh   a character: (character, attribute) at the cursor, the FM font code as it is (a CP437 text is converted by the 8088 side); the cursor goes on, at the end
+;             of the line to the next line (scrolling at the bottom).  With Shift-JIS on: 81h-9Fh/E0h-FCh + a second byte = a full-width character from
+;             the kanji ROM, 2 cells (it goes to the next line first when only one cell is left)
+;   05h       erase from the cursor to the end of the line      08h  BS (cursor left)        09h  TAB (next multiple of 8)
+;   0Ah       LF (one line down, the column stays; scrolls at the bottom)                      0Bh  home        0Ch  clear the screen, home
+;   0Dh       CR (column 0)                                       10h c  the character c as it is (00h-1Fh: the FM font has glyphs there)
+;   11h a     the attribute: bits 0-2 colour (B=1 R=2 G=4), bit 3 reverse, bit 5 bright (the text VRAM attribute)
+;   12h x y   the cursor to column x, row y (0-based)             1Ch 1Dh 1Eh 1Fh  cursor right, left, up, down (no wrap, no scroll)
+;   0Eh n     n blank lines inserted at the cursor row            0Fh n     n lines deleted there (the cursor stays)
+;   the others are ignored.  A sequence may be cut between two calls (the state is kept).
+; Full-width characters: the text cells are blanks (the graphic screen shows through), the glyph is drawn in the colour of the attribute (reverse: a hole
+; in a block of the colour); a character written over a half of one erases the whole of it.  KMAP has a bit per cell (the left half of a kanji), RKF a
+; byte per row (the row may have kanji: the scroll copies the graphic rows only for these).
+; The graphic screen: $AFE1 bits 0-2 = the planes written, bits 3-5 = keep the other planes (0: they get 0 with the same write), bits 6-7 = the plane read.
+
+KMAP    EQU     $96D0           ; 250 bytes (the sub CPU RAM map: fmvram.asm SUBMAP)
+VX      EQU     $9B10           ; the cursor column (VX, VY in this order: LDD VX)
+VY      EQU     $9B11
+VA      EQU     $9B12           ; the attribute
+VST     EQU     $9B13           ; the state: 0 normal, 1 attribute byte, 2 x, 3 y, 4 literal, 5 second byte of Shift-JIS, 6 / 7 the count of 0Eh / 0Fh
+VLEAD   EQU     $9B14
+VFL     EQU     $9B15           ; the flags
+VN      EQU     $9B16           ; bytes left
+VTX     EQU     $9B17           ; the x of 12h x y
+VPTR    EQU     $9B18           ; the next byte (2)
+TC      EQU     $9B1A           ; a cell: column, row
+TR      EQU     $9B1B
+THI     EQU     $9B1C           ; JIS
+TLO     EQU     $9B1D
+TQ      EQU     $9B1E
+TBLK    EQU     $9B1F
+TMASK   EQU     $9B20
+TCNT    EQU     $9B21
+T0      EQU     $9B22           ; 2 bytes
+T1      EQU     $9B24           ; 2 bytes
+LN      EQU     $9B26           ; 0Eh 0Fh: lines left
+LK      EQU     $9B27           ; 6 = insert, 7 = delete
+LR      EQU     $9B28           ; the row
+LS      EQU     $9B29           ; the source row of a graphic row, relative
+LD      EQU     $9B2A           ; and its address (2 bytes)
+RKF     EQU     $9B30           ; 26 bytes (the 26th stays 0)
+
+        ORG     $90C0
+        JMP     run
+        JMP     init
+
+run     LDX     #$9F8F
+        LDB     ,X+
+        BEQ     fin
+        STB     VN
+        STX     VPTR
+rl      LDX     VPTR
+        LDA     ,X+
+        STX     VPTR
+        JSR     byte
+        DEC     VN
+        BNE     rl
+fin     LDD     VX
+        STD     $9FFE
+        RTS
+
+init    LDD     $9F8F
+        STA     VA
+        STB     VFL
+        CLR     VST
+        LDA     #$47            ; the graphic screen shown: $AFE2 bits 0-2 = the planes shown, bit 6 = 400 lines, bits 3-4 = the display page (0)
+        STA     $AFE2           ; (the boot of the 6809 mode leaves the planes off: Fm11 fm11.hlsl GramOpt)
+        CLRA                    ; update page 0, offsets 0 (as after a reset)
+        STA     $AFE3
+        STA     $AFE8
+        STA     $AFE9
+        STA     $AFEA
+        STA     $AFEB
+        LDA     #14             ; the cursor address of the CRTC: (R14:R15) * 2 + $AFE0 bit 5 = the cell
+        STA     $AFEE
+        LDA     $AFEF
+        LDB     #15
+        STB     $AFEE
+        LDB     $AFEF
+        ASLB
+        ROLA
+        ANDA    #7
+        STD     T0
+        LDA     $AFE0
+        ANDA    #$20
+        BEQ     in1
+        LDD     T0
+        ADDD    #1
+        STD     T0
+in1     CLR     TR
+        LDD     T0
+in2     CMPD    #80
+        BLO     in3
+        SUBD    #80
+        INC     TR
+        BRA     in2
+in3     STB     VX
+        LDA     TR
+        CMPA    #25
+        BLO     in4
+        LDA     #24
+in4     STA     VY
+        CLRA
+        LDX     #KMAP
+in5     STA     ,X+
+        CMPX    #KMAP+250
+        BNE     in5
+        LDX     #RKF
+in6     STA     ,X+
+        CMPX    #RKF+26
+        BNE     in6
+        JMP     fin
+
+; ---- one byte in A
+byte    LDB     VST
+        BNE     pend
+        CMPA    #$20
+        BLO     ctrl
+        LDB     VFL
+        BITB    #1
+        BEQ     single
+        CMPA    #$81
+        BLO     single
+        CMPA    #$9F
+        BLS     lead
+        CMPA    #$E0
+        BLO     single
+        CMPA    #$FC
+        BHI     single
+lead    STA     VLEAD
+        LDB     #5
+        STB     VST
+        RTS
+pend    CLR     VST
+        CMPB    #1
+        BNE     p2
+        STA     VA
+        RTS
+p2      CMPB    #2
+        BNE     p3
+        STA     VTX
+        LDB     #3
+        STB     VST
+        RTS
+p3      CMPB    #3
+        BNE     p4
+        CMPA    #25
+        BHS     nop
+        LDB     VTX
+        CMPB    #80
+        BHS     nop
+        STB     VX
+        STA     VY
+        RTS
+p4      CMPB    #4
+        BEQ     single
+        CMPB    #5
+        BNE     p6
+        JMP     kanji
+p6      JMP     lines
+ctrl    LDX     #jtab
+        ASLA
+        JMP     [A,X]
+; ---- a single-byte character A at the cursor
+single  PSHS    A
+        JSR     unk
+        JSR     curcr
+        JSR     taddr
+        PULS    A
+        LDB     VA
+        STD     ,X
+        INC     VX
+        LDA     VX
+        CMPA    #80
+        BLO     srt
+        CLR     VX
+        JMP     lf
+srt     RTS
+
+setst   STB     VST
+nop     RTS
+lit     LDB     #4
+        BRA     setst
+sattr   LDB     #1
+        BRA     setst
+sloc    LDB     #2
+        BRA     setst
+insl    LDB     #6
+        BRA     setst
+dell    LDB     #7
+        BRA     setst
+
+jtab    FDB     nop,nop,nop,nop,nop,eol,nop,nop
+        FDB     left,tab,lf,home,cls,cr,insl,dell
+        FDB     lit,sattr,sloc,nop,nop,nop,nop,nop
+        FDB     nop,nop,nop,nop,right,left,up,down
+
+rt      RTS
+cr      CLR     VX
+        RTS
+home    CLR     VX
+        CLR     VY
+        RTS
+left    LDA     VX
+        BEQ     rt
+        DEC     VX
+        RTS
+tab     LDA     VX
+        ADDA    #8
+        ANDA    #$F8
+        CMPA    #80
+        BLO     tab1
+        LDA     #79
+tab1    STA     VX
+        RTS
+right   LDA     VX
+        CMPA    #79
+        BHS     rt
+        INC     VX
+        RTS
+up      LDA     VY
+        BEQ     rt
+        DEC     VY
+        RTS
+down    LDA     VY
+        CMPA    #24
+        BHS     rt
+        INC     VY
+        RTS
+lf      LDA     VY
+        CMPA    #24
+        LBHS    scroll
+        INC     VY
+        RTS
+
+; ---- helpers.  TC, TR = a cell
+curcr   LDD     VX
+        STA     TC
+        STB     TR
+        RTS
+idx     LDA     TR              ; D = TR * 80 + TC
+        LDB     #80
+        MUL
+        ADDB    TC
+        ADCA    #0
+        RTS
+taddr   BSR     idx             ; X = the text VRAM address
+        ASLB
+        ROLA
+        ADDD    #$8000
+        TFR     D,X
+        RTS
+gaddr   LDA     TR              ; Y = the graphic address: TR * 1280 + TC
+        LDB     #5
+        MUL
+        TFR     B,A
+        LDB     TC
+        TFR     D,Y
+        RTS
+kbit    BSR     idx             ; X = the KMAP byte, B = the bit of the cell
+        PSHS    B
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LDX     #KMAP
+        LEAX    D,X
+        PULS    B
+        ANDB    #7
+        LDY     #bits
+        LDB     B,Y
+        RTS
+bits    FCB     1,2,4,8,16,32,64,128
+isleft  BSR     kbit            ; NE = the cell is the left half of a kanji
+        BITB    ,X
+        RTS
+; the kanji whose left half is at TC, TR goes: its bit, its graphic cells, its text cells (blanks)
+kclr    BSR     kbit
+        COMB
+        ANDB    ,X
+        STB     ,X
+        BSR     taddr
+        LDD     #$2007
+        STD     ,X
+        STD     2,X
+        BSR     gaddr
+        LDA     #2
+        STA     T1
+        BRA     gclrn
+; Y = the top left of a graphic area of 16 rasters, T1 = bytes per raster: 0 in all the planes
+gclrn   LDA     #7
+        STA     $AFE1
+        LDA     #16
+        STA     T0
+gc1     TFR     Y,X
+        LDB     T1
+        CLRA
+gc2     STA     ,X+
+        DECB
+        BNE     gc2
+        LEAY    80,Y
+        DEC     T0
+        BNE     gc1
+        RTS
+; the cell at the cursor stops being a part of a kanji
+unk     LDX     #RKF
+        LDB     VY
+        TST     B,X
+        BEQ     unr
+        JSR     curcr
+        BSR     isleft
+        BEQ     un2
+        BSR     kclr
+un2     LDA     TC
+        BEQ     unr
+        DECA
+        STA     TC
+        BSR     isleft
+        BEQ     unr
+        BSR     kclr
+unr     RTS
+
+; ---- a full-width character: VLEAD, A = the second byte
+kanji   PSHS    A
+        LDA     VX
+        CMPA    #79
+        BLO     kj1
+        CLR     VX
+        JSR     lf
+kj1     BSR     unk
+        INC     VX
+        BSR     unk
+        DEC     VX
+        PULS    A
+        JSR     jisidx
+        STD     $AFF4           ; the pattern number (the kanji ROM)
+        JSR     curcr
+        JSR     kbit
+        ORB     ,X
+        STB     ,X
+        LDX     #RKF
+        LDB     TR
+        LDA     #1
+        STA     B,X
+        JSR     taddr
+        LDD     #$2000
+        STD     ,X
+        STD     2,X
+        LDA     VA
+        CLRB
+        BITA    #8
+        BEQ     kn
+        LDB     #$FF
+kn      STB     TMASK
+        ANDA    #7
+        BNE     kc
+        LDA     #7
+kc      STA     $AFE1           ; the planes of the colour get the glyph, the others 0 (one write per byte)
+        JSR     gaddr
+        LDA     #16
+        STA     TCNT
+kr      LDD     $AFF6
+        EORA    TMASK
+        EORB    TMASK
+        STD     ,Y
+        LEAY    80,Y
+        DEC     TCNT
+        BNE     kr
+        LDA     VX
+        ADDA    #2
+        STA     VX
+        CMPA    #80
+        BLO     kx
+        CLR     VX
+        JMP     lf
+kx      RTS
+
+; VLEAD, A = Shift-JIS -> D = the kanji ROM pattern number
+jisidx  LDB     VLEAD
+        CMPB    #$A0
+        BLO     ja
+        SUBB    #$C1
+        BRA     jb
+ja      SUBB    #$81
+jb      ASLB
+        ADDB    #$21
+        STB     THI
+        CMPA    #$9F
+        BLO     jc
+        INC     THI
+        SUBA    #$7E
+        BRA     jd
+jc      CMPA    #$80
+        BLO     je
+        SUBA    #$20
+        BRA     jd
+je      SUBA    #$1F
+jd      STA     TLO
+        CLRB                    ; q = lo.5*16 + lo.6*8 + hi.4*4 + hi.5*2 + hi.6
+        BITA    #$20
+        BEQ     q1
+        ADDB    #16
+q1      BITA    #$40
+        BEQ     q2
+        ADDB    #8
+q2      LDA     THI
+        BITA    #$10
+        BEQ     q3
+        ADDB    #4
+q3      BITA    #$20
+        BEQ     q4
+        ADDB    #2
+q4      BITA    #$40
+        BEQ     q5
+        INCB
+q5      STB     TQ
+        CLR     TBLK
+        LDX     #qtab
+qf      LDA     ,X++
+        CMPA    #$FF
+        BEQ     qm
+        CMPA    TQ
+        BNE     qf
+        LDA     -1,X
+        STA     TBLK
+qm      LDB     THI             ; (hi & 0Fh) << 5
+        ANDB    #$0F
+        CLRA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        STD     T0
+        LDB     TLO
+        ANDB    #$1F
+        ORB     T0+1
+        STB     T1
+        LDA     TBLK            ; block << 9
+        ASLA
+        ORA     T0
+        LDB     TQ
+        CMPB    #26
+        BNE     qn
+        ORA     #1
+qn      LDB     T1
+        RTS
+qtab    FCB     18,0,10,1,26,0,22,2,14,3,30,4,17,5,9,6,25,7,$FF
+
+; ---- 05h: erase to the end of the line
+eol     JSR     unk
+        JSR     curcr
+        JSR     taddr
+        LDA     #80
+        SUBA    VX
+        STA     TCNT
+        LDA     VA
+        ANDA    #$F7
+        TFR     A,B
+        LDA     #$20
+e1      STD     ,X++
+        DEC     TCNT
+        BNE     e1
+        LDX     #RKF
+        LDB     VY
+        TST     B,X
+        BEQ     er
+        JSR     gaddr
+        LDA     #80
+        SUBA    TC
+        STA     T1
+        JSR     gclrn
+e3      JSR     kbit
+        COMB
+        ANDB    ,X
+        STB     ,X
+        INC     TC
+        LDA     TC
+        CMPA    #80
+        BLO     e3
+er      RTS
+
+; ---- 0Ch: clear the screen (text, graphic screen, the kanji maps), home
+cls     LDX     #$8000
+        LDA     VA
+        ANDA    #$F7
+        TFR     A,B
+        LDA     #$20
+c1      STD     ,X++
+        CMPX    #$8FA0
+        BNE     c1
+        LDA     #7
+        STA     $AFE1
+        LDX     #0
+        LDD     #0
+c2      STD     ,X++
+        STD     ,X++
+        CMPX    #$7D00
+        BNE     c2
+        LDX     #KMAP
+c3      STA     ,X+
+        CMPX    #KMAP+250
+        BNE     c3
+        LDX     #RKF
+c4      STA     ,X+
+        CMPX    #RKF+26
+        BNE     c4
+        JMP     home
+
+; ---- 0Eh 0Fh: A lines at the cursor row, B = 6 / 7
+lines   STB     LK              ; A lines at the cursor row
+        LDB     #25
+        SUBB    VY
+        STB     LN
+        CMPA    LN
+        BHS     l1
+        STA     LN
+        TSTA
+        BEQ     l4
+l1      LDA     VY
+        LDB     LK
+        CMPB    #6
+        BEQ     l2
+        JSR     dl1
+        BRA     l3
+l2      JSR     il1
+l3      DEC     LN
+        BNE     l1
+l4      RTS
+; ---- delete (dl1) / insert (il1) one line at the row A: the text, the graphic rows that have kanji, the maps; scroll = the row 0 deleted
+scroll  CLRA
+dl1     STA     LR
+        STA     TR
+        CLR     TC
+        JSR     taddr
+        LEAY    160,X
+        BRA     s0
+s1      LDD     ,Y++
+        STD     ,X++
+        LDD     ,Y++
+        STD     ,X++
+        LDD     ,Y++
+        STD     ,X++
+        LDD     ,Y++
+        STD     ,X++
+s0      CMPY    #$8FA0
+        BNE     s1
+        JSR     blank
+        LDA     #1
+        STA     LS
+        LDD     #1280
+        STD     LD
+s3      JSR     rowmv
+        INC     TR
+        LDA     TR
+        CMPA    #25
+        BNE     s3
+        JSR     kmrow
+        BRA     s6a
+s6      LDA     10,X
+        STA     ,X+
+s6a     CMPX    #KMAP+240
+        BNE     s6
+km0     LDB     #10
+s7      CLR     ,X+
+        DECB
+        BNE     s7
+        RTS
+il1     STA     LR
+        STA     TR
+        CLR     TC
+        JSR     taddr
+        STX     T0
+        LDX     #$8F00
+        LDY     #$8FA0
+        BRA     i0
+i1      LDD     ,--X
+        STD     ,--Y
+        LDD     ,--X
+        STD     ,--Y
+        LDD     ,--X
+        STD     ,--Y
+        LDD     ,--X
+        STD     ,--Y
+i0      CMPX    T0
+        BNE     i1
+        JSR     blank
+        LDA     #$FF
+        STA     LS
+        LDD     #-1280
+        STD     LD
+        LDA     #24
+i3      STA     TR
+        CMPA    LR
+        BEQ     i4
+        JSR     rowmv
+        LDA     TR
+        DECA
+        BRA     i3
+i4      LDA     #25             ; the new row: as if moved from the row 25 (no kanji)
+        SUBA    LR
+        STA     LS
+        JSR     rowmv
+        JSR     kmrow
+        STX     T0
+        LDX     #KMAP+240
+        BRA     i6
+i5      LDA     ,-X
+        STA     10,X
+i6      CMPX    T0
+        BNE     i5
+        BRA     km0
+; a blank text row at X
+blank   LDA     VA
+        ANDA    #$F7
+        TFR     A,B
+        LDA     #$20
+        LDY     #80
+bl1     STD     ,X++
+        LEAY    -1,Y
+        BNE     bl1
+        RTS
+kmrow   LDA     LR              ; X = the KMAP row LR
+        LDB     #10
+        MUL
+        ADDD    #KMAP
+        TFR     D,X
+        RTS
+; the graphic row TR: gets the row TR+LS (a copy when that one has kanji; else cleared when it had kanji itself)
+rowmv   LDX     #RKF
+        LDB     TR
+        LDA     B,X
+        STA     TMASK
+        ADDB    LS
+        LDA     B,X
+        LDB     TR
+        STA     B,X
+        BNE     gcopy
+        LDA     TMASK
+        BEQ     gr
+        CLR     TC
+        JSR     gaddr
+        LDA     #80
+        STA     T1
+        JMP     gclrn
+; the graphic row TR+LS -> TR, plane by plane (read the plane, write only it)
+gcopy   CLR     TC
+        LDA     #3
+        STA     TCNT
+        LDX     #pln
+gp      LDA     ,X+
+        STA     $AFE1
+        STX     T1
+        JSR     gaddr
+        TFR     Y,X
+        LDD     LD
+        LEAY    D,Y
+        LEAU    1280,Y
+        STU     T0
+g3      LDD     ,Y++
+        STD     ,X++
+        LDD     ,Y++
+        STD     ,X++
+        LDD     ,Y++
+        STD     ,X++
+        LDD     ,Y++
+        STD     ,X++
+        CMPY    T0
+        BNE     g3
+        LDX     T1
+        DEC     TCNT
+        BNE     gp
+gr      RTS
+pln     FCB     $31,$6A,$9C     ; read B write B keep R G; read R write R keep B G; read G write G keep B R

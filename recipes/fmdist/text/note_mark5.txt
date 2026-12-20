@@ -1,0 +1,2 @@
+The BML3 needs the replacement boot ROM L3BAS.ROM:
+it reads the IPL from this disk.

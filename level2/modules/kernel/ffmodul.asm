@@ -30,7 +30,7 @@ FFModul             pshs      u         ; preserve register stack pointer
 *        X=Pointer to module name
 *        Y=DAT image pointer for module name
 FFmodulJoin         equ       *         ; define assembler symbol FFmodulJoin
-                  IFNE    H6309   ; begin conditional assembly for H6309
+                  IFNE    H6309*(1-TFR0BUG) ; begin conditional assembly for H6309 (TFR0BUG: see fm11.d)
                     tfr       0,u       ; init directory pointer to nothing
                   ELSE
                     ldu       #$0000    ; load U from #$0000

@@ -1,0 +1,11 @@
+echo * Welcome to NitrOS-9 Level 2 *
+fminfo -w
+* Lock shell and std utils into memory
+link shell
+load utilpak1
+* The time comes from the DriveWire server (dwtime); when it does not answer
+* set it by hand: setime </term
+-x
+dwtime -q
+x
+date -t

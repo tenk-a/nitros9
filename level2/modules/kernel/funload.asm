@@ -45,10 +45,7 @@ FUnloadTarget       adda      #2        ; add #2 to A
                     bcc       FUnloadDltModMem ; yes, delete the module from memory
                     cmpx      a,y       ; find block?
                     bne       FUnloadTarget ; no, keep looking
-                    lsla                ; multiply by 16 to calculate the offset
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
+                    IMG.LSLA            ; multiply by 16 (8 with 4KB blocks) to calculate the offset
                     clrb                ; clear B
                     addd      MD$MPtr,u ; add in the pointer
                     tfr       d,x       ; copy it to X

@@ -1,0 +1,8 @@
+PORT = fm11
+MACHINE = Fujitsu FM-11 (6809 mode)
+CPU = 6809
+LEVEL = 2
+TELNET_PORT = 6803
+HTTPD_PORT = 8803
+
+include $(NITROS9DIR)/rules.mak

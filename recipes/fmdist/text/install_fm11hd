@@ -1,0 +1,6 @@
+* Makes the hard disk /W0 (after: format /w0 l) a boot disk with the files of /DD
+copy /dd/HD/os9boot.hd /w0/OS9Boot
+copy /dd/HD/kernel.hd /w0/OS9Kernel
+hdboot /w0 /dd/HD/ipl.hd
+chd /dd
+dsave /w0 ! shell

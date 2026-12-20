@@ -22,14 +22,14 @@ FCpyMem             ldd       R$Y,u     ; get byte count
                     addd      R$U,u     ; add it caller's buffer start ptr.
                     cmpa      #UserMemLimit/256 ; reaches protected upper memory?
                     bhs       FCpymemErrorExit ; yes, exit without error
-                    leas      -$10,s    ; make a buffer for DAT image
+                    leas      -DAT.ImSz,s ; make a buffer for DAT image
                     leay      ,s        ; point to it
                     pshs      y,u       ; preserve stack buffer ptr & register stack pointer
                     ldx       <D.Proc   ; get caller's task #
                     ldf       P$Task,x  ; get task # of caller
                     leay      P$DATImg,x ; point to DAT image in callers's process dsc.
                     ldx       R$D,u     ; get caller's DAT image pointer
-                    lde       #$08      ; counter (for double byte moves)
+                    lde       #DAT.BlCt ; counter (for double byte moves)
                     ldu       ,s        ; get temp. stack buffer pointer
 
 * This loop copies the DAT image from the caller's process descriptor into
@@ -63,7 +63,7 @@ FCpymemJoin         equ       *         ; define assembler symbol FCpymemJoin
 *         bcs   L09FB        If error, purge stack & return with error code
                     puls      b         ; get back new task #
                     lbsr      FAlltskTarget3 ; short cut OS9 F$RelTsk
-FCpymemPrgOurBffr   leas      <$14,s    ; purge our stack buffer & return
+FCpymemPrgOurBffr   leas      <DAT.ImSz+4,s ; purge our stack buffer & return
                     rts                 ; return to caller
 
 FCpymemErrorExit    clrb                ; no error & exit
@@ -80,11 +80,11 @@ FCpyMem             ldd       R$Y,u     ; get # of bytes to copy
 * LCB - Added check to match 6309 version
                     cmpa      #UserMemLimit/256 ; reaches protected upper memory?
                     bhs       FCpymemErrorExit ; yes, exit without error
-                    leas      -$10,s    ; make room on stack for temp DAT image
+                    leas      -DAT.ImSz,s ; make room on stack for temp DAT image
                     leay      ,s        ; point to it
                     pshs      y,u       ; save temp DAT img & register stack ptrs
                     ldx       <D.Proc   ; get current process descriptor ptr
-                    lda       #8        ; # of 16 bit words to copy
+                    lda       #DAT.BlCt ; # of 16 bit words to copy
                     ldb       P$Task,x  ; get current process;s task #
                     pshs      d         ; save ctr & caller task #
                     leay      P$DATImg,x ; point to DAT image of caller
@@ -122,7 +122,7 @@ FCpymemJoin         clra                ; set offset to offset to 0
                     puls      b         ; get back temp task #
                     lbsr      FAlltskTarget3 ; shortcut OS9 F$RelTsk
                     leas      -2,s      ; adjust stack for fall thru
-FCpymemPrgOurBffr   leas      $16,s     ; purge our stack buffer ptr & return
+FCpymemPrgOurBffr   leas      DAT.ImSz+6,s ; purge our stack buffer ptr & return
                     rts                 ; return to caller
 
 FCpymemErrorExit    clrb                ; clear B

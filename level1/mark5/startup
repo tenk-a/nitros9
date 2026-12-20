@@ -1,0 +1,5 @@
+echo * Welcome to NitrOS-9 Level 1 *
+fminfo -w
+* There is no hardware clock: ask for the time
+ensuretm </term
+date -t

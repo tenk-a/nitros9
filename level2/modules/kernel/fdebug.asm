@@ -22,6 +22,38 @@ leave               rts                 ; return to caller
 * NOTE: HIGHLY MACHINE DEPENDENT CODE!
 * THIS CODE IS SPECIFIC TO THE COCO 3!
 REBOOT              orcc      #IntMasks ; turn off IRQ's
+                  IFNE    mbs1
+* MB-S1: the timers masked, the key IRQ off; REL (kernel region) selects map set 0 and
+* jumps to the ROM's reset (rel_mbs1.asm, reipl)
+                    lda       #$82
+                    sta       >TimerM
+                    lda       #$04
+                    sta       >KeyReg
+                    jmp       >Bt.Start+2 ; REL: the reboot
+                  ELSE
+                  IFNE    fm11 ; begin conditional assembly for the FM-11
+* FM-11: no IRQ source may stay on for the boot ROM (the vectors still point
+* into the kernel): all masked, the PTM timers held in reset
+                    clr       >IRQMsk   ; every IRQ source off
+                    lda       #%00000001 ; CR2 b0: address $FD38 is CR1
+                    sta       >PTM.CR2
+                    sta       >PTM.CR13 ; CR1 b0: the timers held in reset
+                    clr       >PTM.CR2  ; timer 2: no IRQ
+* The boot ROM does not start again from a jump through the reset vector.
+* REL (in the kernel region: the same physical page $0E in every map and
+* with the MMR off) switches the MMR off and reads the IPL from the boot
+* disk (rel_fm11.asm, reipl).  Not here: this code is in krnp2, in system
+* memory that the MMR maps from anywhere.
+                    jmp       >Bt.Start+2 ; REL: the reboot
+                  ELSE
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* FM77AV: back to the state after a reset (MMR off, initiator ROM on, jump
+* through the reset vector).  Done by REL (rel_fm7av.asm, entry Bt.Start+2):
+* it is in the kernel region, which every map holds at the same place and
+* which the identity map (MMR off) keeps; this code is in krnp2, in system
+* memory that the MMR maps from anywhere, so it must not switch the MMR off.
+                    jmp       >Bt.Start+2 ; REL: the reboot
+                  ELSE
                     clrb                ; clear B
                     stb       >DAT.Regs ; map in block 0
                     stb       >$0071    ; cold reboot
@@ -68,3 +100,6 @@ Lp                  sta       8,x       ; put into map 1
                     fcb       $11,$3D,$00 ; define byte value(s) $11,$3D,$00
 Reset               jmp       [$FFFE]   ; do a reset
 CodeSize            equ       *-ReBootLoc ; define assembler symbol CodeSize
+                  ENDC
+                  ENDC                ; match IFNE fm11
+                  ENDC                ; match IFNE mbs1

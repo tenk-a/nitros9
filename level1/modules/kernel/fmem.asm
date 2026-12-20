@@ -110,22 +110,22 @@ FMemMatchPageCount  cmpa      P$PagCnt,x ; match current page count?
                     ldb       #E$DelSP  ; get error code (223)
                     bra       FMemPurge ; return error
 FMemPageCount       lda       P$PagCnt,x ; get page count
-                    adda      #$1F      ; round it up
-                    lsra                ; divide by 32 to get block count
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    adda      #DAT.BlOf ; round it up
+                    BLK.LSRA            ; divide by 32 (16 with 4KB blocks) to get block count
                     ldb       ,s        ; load B from ,s
-                    addb      #$1F      ; add #$1F to B
+                  IFNE    fm7av
+* the last ROMCount blocks of the address space are the kernel region
+                    cmpb      #(DAT.BlCt-ROMCount)*(DAT.BlSz/256) ; within the user part of the address space?
+                    bhi       FMemNoRoom ; no, memory full
+                    addb      #DAT.BlOf ; round up
+                    bra       FMemDvdByBlk ; go on
+                  ELSE
+                    addb      #DAT.BlOf ; add the page offset mask to B
                     bcc       FMemDvdByBlk ; still have room, skip ahead
-                    ldb       #E$MemFul ; load B from #E$MemFul
+                  ENDC
+FMemNoRoom          ldb       #E$MemFul ; load B from #E$MemFul
                     bra       FMemPurge ; branch unconditionally to FMemPurge
-FMemDvdByBlk        lsrb                ; divide by 32 to get block count
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
+FMemDvdByBlk        BLK.LSRB            ; divide by 32 (16 with 4KB blocks) to get block count
                   IFNE    H6309   ; begin conditional assembly for H6309
                     subr      a,b       same count?
                   ELSE

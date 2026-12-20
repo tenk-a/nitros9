@@ -1,0 +1,14 @@
+echo * Welcome to NitrOS-9 Level 2 *
+fminfo -w
+* Lock shell and std utils into memory
+link shell
+load utilpak1
+* The time comes from the DriveWire server (dwtime); when it does not answer
+* set it by hand: setime </term
+-x
+dwtime -q
+x
+date -t
+* kana-kanji input: PF10 switches it on and off
+tkkfep /dd/sys/tkkdic.dic </term &
+* the larger kkfep instead: kkfep /dd/sys/kkdic.dic </term &

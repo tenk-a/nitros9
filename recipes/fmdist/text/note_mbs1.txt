@@ -1,0 +1,2 @@
+The MB-S1 needs the replacement boot ROM S1BAS2.ROM:
+it reads the IPL from this disk.

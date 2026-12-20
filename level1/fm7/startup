@@ -1,0 +1,6 @@
+* Echo welcome message
+echo * Welcome to NitrOS-9 Level 1 *
+fminfo -w
+* Ask for the time only if the machine has no hardware clock
+ensuretm </term
+date -t

@@ -47,6 +47,7 @@
 
                   IFP1
                     use       defsfile  ; include source file defsfile
+                    use       datgeom.d ; DAT block geometry (BlSh, BlMk, MvBlk, ...) and shift macros
                   ENDC
 
 * defines for customizations
@@ -54,6 +55,9 @@ Revision            set       00        ; module revision
 Edition             set       20        ; module Edition
 
 * The absolute address of where Kernel starts in memory.
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* Where is defined in fm7av.d (REL, which loads the vectors, needs it too)
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 Where               equ       $EC00     ; picothing
                   ELSE
@@ -61,6 +65,7 @@ Where               equ       $EC00     ; picothing
 Where               equ       $EE00     ; wildbits
                   ELSE
 Where               equ       $F000     ; coCo 3
+                  ENDC
                   ENDC
                   ENDC
 
@@ -120,10 +125,19 @@ LowSub              equ       $0160     ; start of low memory subroutines
 SubStrt             equ       *         ; define assembler symbol SubStrt
 * D.Flip0 - switch to system task 0.
 R.Flip0             equ       *         ; define assembler symbol R.Flip0
-                  IFNE    H6309   ; begin conditional assembly for H6309
+* (fm7av: the map set code below, also on the H6309)
+                  IFNE    H6309*(1-fm7av) ; begin conditional assembly for H6309 (not fm7av)
                     aim       #$FE,<D.TINIT ; map type 0
                     lde       <D.TINIT  ; another 2 bytes saved if GrfDrv does: tfr cc,e
                     ste       >DAT.Task ; and we can use A here, instead of E
+                  ELSE
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* D.TINIT is the number of the selected map set; the user's set is in D.USet
+                    pshs      a         ; save off A
+                    clra                ; set 0 = the system map
+                    sta       <D.TINIT  ; the shadow register
+                    sta       >DAT.Task ; and the hardware
+                    puls      a         ; recover A
                   ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: D.TINIT holds raw task# (0-31), not CoCo3 GIME INIT0.
@@ -141,6 +155,7 @@ R.Flip0             equ       *         ; define assembler symbol R.Flip0
                     sta       <D.TINIT  ; save it back to the shadow register
                     sta       >DAT.Task ; and to the DAT hardware
                     puls      a         ; recover A
+                  ENDC
                   ENDC
                   ENDC
                     clr       <D.SSTskN ; clear the system task number
@@ -232,6 +247,250 @@ cr@                 ldb       ACIA.Ctrl read ACIA status register
 cr2@                bra       cr2@      loop forever
                   ENDC
 
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* FM7BtBug - boot debug character output through the sub CPU (text PUT of
+* one character).
+*
+* Called via D.BtBug (set up below).  Character to print is in A (bit 7 is
+* stripped: it ends a module name).  All registers and CC are preserved,
+* callers test N after the call.  The handshake is the one of the console
+* driver: wait until the sub CPU is not busy, halt it, fill the shared RAM
+* ($FC80: 0, 0, PUT, count, character) and let it run again.  The waits are
+* bounded, a missing sub CPU only loses the character.
+                  IFNE    mbs1
+* MB-S1: no boot debug output; the crash handler shows '!' at the bottom right
+* of the text screen through the ROM (VPUT) and stops
+FM7BtBug            rts
+FM7Crash            orcc      #IntMasks
+                    lda       #'!
+                    ldx       #1999
+                    jsr       >ROMVPUT
+cr@                 bra       cr@
+                  ELSE
+FM7BtBug            pshs      cc,d,x,y  save CC and the registers
+                    orcc      #IntMasks the shared RAM is ours while we fill it
+                    ldy       #$FFFF    time-out count
+bt1@                tst       >SubCtl   sub CPU busy?
+                    bpl       bt2@      no
+                    leay      -1,y
+                    bne       bt1@
+                    bra       bt9@      time-out: drop the character
+bt2@                lda       #$80
+                    sta       >SubCtl   halt the sub CPU
+                    ldy       #$FFFF
+bt3@                tst       >SubCtl
+                    bmi       bt4@      halted
+                    leay      -1,y
+                    bne       bt3@
+                    bra       bt8@      time-out: let it run again
+bt4@                ldx       #SubRAM
+                    clr       ,x+
+                    clr       ,x+
+                    lda       #SC.Put
+                    sta       ,x+
+                    lda       #1
+                    sta       ,x+       one character
+                    lda       1,s       the character
+                    anda      #$7F
+                    sta       ,x
+bt8@                clr       >SubCtl   let the sub CPU run
+bt9@                puls      cc,d,x,y,pc
+
+* FM7Crash - crash handler for D.Crash: prints '!' and the error code in B
+* in hex through D.BtBug and loops forever.
+FM7Crash            orcc      #IntMasks mask interrupts
+                    pshs      b         save the error code
+                    lda       #'!       crash marker character
+                    bsr       FM7BtBug
+                    lda       ,s
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    bsr       cdig@
+                    lda       ,s+
+                    anda      #$0F
+                    bsr       cdig@
+cr@                 bra       cr@       loop forever
+cdig@               adda      #'0
+                    cmpa      #'9
+                    bls       cd1@
+                    adda      #'A-'9-1
+cd1@                bra       FM7BtBug
+                  ENDC
+
+                  IFNE    fm77av40 ; begin conditional assembly for the FM77AV40 family
+* FM40Size - size the RAM of an FM77AV40/AV40EX/AV40SX and mark the block map.
+*
+* Physical pages are 4KB; the extended MMR (REL set it) gives 8 bit page
+* numbers.  The pages $00-$0F and $30-$3D are RAM on every model (as on the
+* FM77AV), $3E-$3F is the kernel region.  The pages $10-$1F (sub CPU space),
+* $28-$29 (dictionary learning RAM), $2E (dictionary ROM window) and $2F
+* (DAT.Free, the page that free slots point to) are never used.  The pages
+* $20-$27, $2A-$2D (Japanese card area, RAM in 77AVEMU and on the AV40 class
+* machines) and $40-$FF (extension RAM, up to 1MB) are probed by FM40Page.
+* The block map starts all 0 (free): everything that is not RAM is marked
+* NotRAM here.  End pointer and D.MemSz (units of 8KB) are set.
+*
+* Entry: map set 0 selected, slots PrbWin and PrbRef of it are free
+* Exit:  D.BlkMap+2, D.MemSz set; registers preserved
+FM40Size            pshs      cc,d,x,y,u
+                    orcc      #IntMasks
+                    ldu       <D.BlkMap ; U = block map, kept by FM40Page
+                    leax      NoRAM.Lo,u ; $10-$2F: not RAM until probed
+                    lda       #NotRAM   ; the "Not RAM" flag
+                    ldb       #$20      ; 32 entries
+fm40a@              sta       ,x+       ; mark them
+                    decb                ; done?
+                    bne       fm40a@    ; no
+                    leax      $40,u     ; $40-$FF: not RAM until probed
+                    ldb       #$C0      ; 192 entries
+fm40b@              sta       ,x+       ; mark them
+                    decb                ; done?
+                    bne       fm40b@    ; no
+                    ldb       #PrbPage0 ; first page to probe
+fm40lp@             tfr       b,a       ; A = page
+                    bsr       FM40Page  ; frees its map entry if it is RAM
+                    incb                ; next page
+                    bne       fm40lp@   ; up to $FF
+* count the pages that are RAM (free or in use), D.MemSz = pages / 2
+                    leax      ,u        ; the block map again
+                    clr       ,-s       ; the count
+                    clrb                ; 256 entries (B counts down from 0)
+fm40c@              lda       ,x+       ; map entry
+                    cmpa      #NotRAM   ; not RAM?
+                    beq       fm40d@    ; yes, do not count it
+                    inc       ,s        ; count it
+fm40d@              decb                ; done?
+                    bne       fm40c@    ; no
+                    lda       ,s+       ; number of 4KB pages that exist
+                    lsra                ; in units of 8KB
+                    sta       <D.MemSz  ; save it for those who ask
+                    leax      >DAT.BMSz,u ; the end of the block map (256 entries)
+                    stx       <D.BlkMap+2 ; save the memory block map end pointer
+                    lda       #DAT.Free&$FF ; the free slot page
+                    sta       >DAT.Regs+PrbWin ; slots of the probe back to free
+                    sta       >DAT.Regs+PrbRef
+                    puls      cc,d,x,y,u,pc
+
+* FM40Page - probe the physical page A; if it is RAM that is not an alias of
+* a page that is RAM already, mark its block map entry free (0).
+*
+* The page is mapped into slot PrbWin of the system map (IRQ masked).  The
+* register must read back as written (77AVEMU drops the bits the machine does
+* not have), the cell PrbOff must take two different patterns (the original
+* byte is restored at once, so pages that are in use are not harmed), and no
+* known RAM page (the page with its high bits cleared: 7, 6, 5 or 4 bits of
+* page number) may follow the writes (a mirror: the memory decode ignores the
+* high bits, e.g. 77AVEMU with the extended MMR off or less RAM than the
+* decode covers).  The pages whose number is $3E/$3F modulo $40 are not tested
+* (their mirrors would be the kernel region).  Pages $10-$1F are never read.
+*
+* Entry: A = page, U = block map (D.BlkMap)
+* Exit:  registers preserved
+PrbAdr              EQU       PrbWin*DAT.BlSz+PrbOff
+RefAdr              EQU       PrbRef*DAT.BlSz+PrbOff
+
+FM40Page            pshs      d,x,y     ; 0,s = page
+                    cmpa      #$28      ; $20-$27: probed
+                    blo       fm40g@
+                    cmpa      #$2A      ; $28-$29: dictionary learning RAM
+                    blo       fm40x@
+                    cmpa      #$2E      ; $2A-$2D: probed
+                    blo       fm40g@
+                    cmpa      #$40      ; $2E-$3F: not probed
+                    blo       fm40x@
+fm40g@              tfr       a,b
+                    andb      #$3F
+                    cmpb      #$3E      ; kernel region or one of its mirrors?
+                    bhs       fm40x@    ; yes, leave it NotRAM
+                    sta       >DAT.Regs+PrbWin ; map the page into the window
+                    cmpa      >DAT.Regs+PrbWin ; does the register keep all the bits?
+                    bne       fm40x@    ; no, the machine has no such page
+                    ldb       >PrbAdr   ; the original byte
+                    pshs      b         ; 0,s = original, 1,s = page
+                    comb                ; pattern 1: its complement
+                    stb       >PrbAdr
+                    cmpb      >PrbAdr   ; does it stay?
+                    bne       fm40n@    ; no: no RAM here
+                    ldb       ,s
+                    eorb      #$55      ; pattern 2
+                    stb       >PrbAdr
+                    cmpb      >PrbAdr
+                    bne       fm40n@
+                    leay      fm40m@,pcr ; the masks that clear the high bits of the page number
+fm40q@              ldb       ,y+       ; next mask
+                    beq       fm40ok@   ; no more: a RAM page of its own
+                    andb      1,s       ; B = page number with the high bits cleared
+                    cmpb      1,s       ; unchanged?
+                    beq       fm40q@    ; yes, nothing to compare
+                    cmpb      #$10
+                    blo       fm40r@    ; $00-$0F
+                    cmpb      #$20
+                    blo       fm40q@    ; $10-$1F: sub CPU space, do not read
+fm40r@              lda       b,u       ; its block map entry
+                    cmpa      #NotRAM   ; is that page RAM?
+                    beq       fm40q@    ; no, nothing it could mirror
+                    stb       >DAT.Regs+PrbRef ; map it into the reference slot
+                    ldb       >RefAdr
+                    eorb      #$55      ; does it show pattern 2?
+                    cmpb      ,s
+                    bne       fm40q@    ; no
+                    ldb       ,s
+                    comb
+                    stb       >PrbAdr   ; pattern 1 into the page under test
+                    ldb       >RefAdr   ; does it follow?
+                    comb
+                    cmpb      ,s
+                    beq       fm40n@    ; yes: the same memory, not a page of its own
+                    ldb       ,s
+                    eorb      #$55
+                    stb       >PrbAdr   ; pattern 2 again
+                    bra       fm40q@
+fm40ok@             ldb       1,s       ; the page
+                    clr       b,u       ; its block map entry: free RAM
+fm40n@              ldb       ,s        ; the original byte
+                    stb       >PrbAdr   ; restore it
+                    leas      1,s
+fm40x@              puls      d,x,y,pc
+fm40m@              fcb       $7F,$3F,$1F,$0F,0
+                  ENDC
+
+                  IFNE    fm11+mbs1 ; begin conditional assembly for the FM-11 and the MB-S1
+* FM11Map - mark the pages that are not RAM in the block map, from the
+* probe REL made (RAMBits: one bit per physical page, 1 = RAM; see
+* level2/fm11/modules/rel_fm11.asm).  The entries of the system and kernel
+* blocks (RAM, marked in use before) are left alone.  End pointer and
+* D.MemSz (units of 8KB) are set.
+*
+* Exit: registers preserved
+FM11Map             pshs      d,x,y
+                    ldx       <D.BlkMap ; the entry of page 0
+                    ldy       #RAMBits  ; the probe of REL
+                    clr       ,-s       ; the number of RAM pages
+fm11a@              ldb       ,y+       ; the bits of 8 pages, bit 0 first
+                    lda       #8
+                    pshs      a         ; 0,s = bits left, 1,s = the count
+fm11b@              lsrb                ; the bit of this page
+                    bcc       fm11n@    ; not RAM
+                    inc       1,s       ; count it
+                    bra       fm11c@
+fm11n@              lda       #NotRAM   ; the "Not RAM" flag
+                    sta       ,x
+fm11c@              leax      1,x       ; next page
+                    dec       ,s        ; this byte done?
+                    bne       fm11b@    ; no
+                    leas      1,s
+                    cmpy      #RAMBits+DAT.BMSz/8 ; all pages?
+                    blo       fm11a@    ; no
+                    puls      a         ; the number of 4KB pages that exist
+                    lsra                ; in units of 8KB
+                    sta       <D.MemSz  ; save it for those who ask
+                    stx       <D.BlkMap+2 ; the end of the block map (256 entries)
+                    puls      d,x,y,pc
+                  ENDC
+                  ENDC
+
 * The Kernel entry point.
 entry               equ       *         ; define assembler symbol entry
                   IFNE    BtPreld ; begin conditional assembly for BtPreld
@@ -304,14 +563,15 @@ done@               ldx       #$0000    ; start clearing at this address
 *]]] Wildbits PORT
                   ELSE
 * REL has cleared page 0 already, so start at address $100.
-                  IFNE    H6309   ; begin conditional assembly for H6309
+* (fm7av clears pages 0 and 1 with the 6809 loop below, also on the H6309)
+                  IFNE    H6309*(1-fm7av) ; begin conditional assembly for H6309 (not fm7av)
                     ldq       #$01001f00 ; start address to clear & # bytes to clear
                     leay      <entry+2,pc ; point to a 0
                     tfm       y,d+      ; transfer memory block using y,d+
                     std       <D.CCStk  ; set pointer to top of global memory to $2000
                     lda       #$01      ; set task user table to $0100
                   ELSE
-                  IFNE    picothing ; begin conditional assembly for picothing
+                  IFNE    picothing+fm7av ; begin conditional assembly for picothing or fm7av
                     ldx       #$0000    picothing has no REL to clear page 0
                     ldy       #$2000    clear all of pages 0 and 1
                   ELSE
@@ -321,7 +581,7 @@ done@               ldx       #$0000    ; start clearing at this address
                   ENDC
                   ENDC
 
-                  IFEQ    H6309   ; begin conditional assembly for H6309
+                  IFEQ    H6309*(1-fm7av) ; begin conditional assembly for H6309 (not fm7av)
                     clra                ; set D
                     clrb                ; to $0000
 l@                  std       ,x++      ; now clear memory 16 bits at a time
@@ -329,6 +589,9 @@ l@                  std       ,x++      ; now clear memory 16 bits at a time
                     bne       l@        ; and continue until done
                     stx       <D.CCStk  ; set pointer to top of global memory to $2000
                     inca                ; set D to $0100
+                  ENDC
+                  IFNE    H6309*fm7av ; begin conditional assembly for H6309 and fm7av
+                    clre                ; E = 0: the TFMs below (and in KrnJoin2) take their count from W = E:F
                   ENDC
 
 *[[[ Wildbits PORT
@@ -360,6 +623,60 @@ l@                  std       ,x++      ; now clear memory 16 bits at a time
                     stx       <D.Crash+1 store 2-byte target address
                     ldb       #$01      protect vector area from stray writes
                     stb       >WatchCtl arm watchpoint: $FFF0-$FFFF becomes read-only
+                    puls      b
+                  ENDC
+
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* Install D.BtBug (boot debug characters on the screen, only when assembled
+* with -DBTBUG=1: they would stay on the console of a normal boot) and D.Crash.
+                    pshs      b
+                    ldb       >MapSetsB number of map sets, found by REL
+                    cmpb      #2        at least system + one user set
+                    bhs       fm7ns@
+                    ldb       #2
+fm7ns@              stb       <D.MapSets
+                    ldb       #1        the first user set
+                    stb       <D.USet
+                  IFNE    fm7av-fm11-mbs1
+* The machine from the hardware version of the initiator ROM that the IPL read (4 bytes):
+* "20xM" FM77AV20 (x = 1: AV20EX), "40xM" FM77AV40 (x = 1: AV40EX/SX), else an FM77AV
+                    ldx       >ModelIdB the 4 bytes
+                    stx       <D.ModelId
+                    ldx       >ModelIdB+2
+                    stx       <D.ModelId+2
+                    pshs      a         the code of A is still needed
+                    clr       <D.Model  an FM77AV
+                    lda       <D.ModelId+3 the 4th byte
+                    cmpa      #'M       "M" of "Ma."?
+                    bne       fm7md9
+                    lda       <D.ModelId the 1st byte
+                    cmpa      #'2
+                    beq       fm7md1
+                    cmpa      #'4
+                    bne       fm7md9
+                    ldb       #MD.AV40  FM77AV40
+                    bra       fm7md2
+fm7md1              ldb       #MD.AV20  FM77AV20
+fm7md2              lda       <D.ModelId+2 the 3rd byte
+                    cmpa      #'1
+                    bne       fm7md3
+                    incb                the EX model
+fm7md3              stb       <D.Model
+fm7md9              puls      a
+                  ENDC
+                  IFNE    BTBUG
+                    ldb       #$7E      JMP extended opcode
+                    stb       <D.BtBug  store opcode at D.BtBug
+                    leax      FM7BtBug,pcr address of the sub CPU output routine
+                    stx       <D.BtBug+1 store 2-byte target address
+                  ELSE
+                    ldb       #$39      RTS opcode: no boot debug output
+                    stb       <D.BtBug
+                    ldb       #$7E      JMP extended opcode
+                  ENDC
+                    stb       <D.Crash  store JMP opcode at D.Crash
+                    leax      FM7Crash,pcr address of crash handler
+                    stx       <D.Crash+1 store 2-byte target address
                     puls      b
                   ENDC
 
@@ -427,7 +744,7 @@ l@                  std       ,x++      ; now clear memory 16 bits at a time
                     leay      >DisTable,pcr ; point to the table of absolute vector addresses
                   ELSE
 *]]] Wildbits PORT
-                  IFNE    picothing ; begin conditional assembly for picothing
+                  IFNE    picothing+fm7av ; begin conditional assembly for picothing or fm7av
                     leay      >DisTable,pcr ; picothing islands push DisTable past 8-bit pcr range
                   ELSE
                     leay      <DisTable,pcr ; point to the table of absolute vector addresses
@@ -435,7 +752,11 @@ l@                  std       ,x++      ; now clear memory 16 bits at a time
                   ENDC
                     ldx       #D.Clock  ; and get the address to put it in memory
                   IFNE    H6309   ; begin conditional assembly for H6309
+                  IFNE    fm7av
+                    ldw       #DisSize  ; get the size of the table
+                  ELSE
                     ldf       #DisSize  ; get the size of the table; E=0 from TFM, above
+                  ENDC
                     tfm       y+,x+     ; move it over
                   ELSE
                     ldb       #DisSize  ; get the size of the table
@@ -527,6 +848,13 @@ l@                  stu       ,x++      ; set all IRQ vectors to go to vectors f
 ********************************************************************
 * The DAT image is a data structure that indicates which
 * Dynamic Address Translator (DAT) mapping registers are in use.
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* FM77AV: system slots 0 and 1 are physical blocks 0 and 1 (the 8KB of
+* system globals), slots 14 and 15 the kernel region, the rest is free.
+                    ldd       #SysBlk1  ; second block of the system globals
+                    std       ,x++      ; in slot 1
+                    lda       #DAT.BlCt-RAMCount-ROMCount ; initialize the rest of the blocks to be free
+                  ELSE
 * A preloaded bootfile whose kernel block is ordinary RAM gets all 7
 * remaining slots free (see below): Dat.BlCt-ROMCount-RAMCount = 8 - 1 = 7
                   IFNE    BtPreld-KrnFixW ; begin conditional assembly for BtPreld-KrnFixW
@@ -547,6 +875,7 @@ l@                  stu       ,x++      ; set all IRQ vectors to go to vectors f
                     lda       #$06      ; initialize the rest of the blocks to be free
                   ENDC
                   ENDC
+                  ENDC
                     ldu       #DAT.Free ; load the free marker
 l@                  stu       ,x++      ; store it
                     deca                ; bump up the counter
@@ -557,6 +886,14 @@ l@                  stu       ,x++      ; store it
 * DON'T mark it in our DAT image.  A fixed kernel window (KrnFixW) is never
 * allocated, so it is always marked.
                   IFEQ    BtPreld-KrnFixW ; begin conditional assembly for BtPreld-KrnFixW
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                  IFNE    mbs1
+                    ldu       #KrnBlk3  ; MB-S1: the kernel region is 3 blocks, the first in slot 13
+                    stu       ,x++
+                  ENDC
+                    ldu       #KrnBlk2  ; the first block of the kernel region
+                    stu       ,x++      ; in slot 14
+                  ENDC
                     ldu       #KrnBlk   ; get the block where the kernel resides
                     stu       ,x        ; and save it in the last 8K slot
                   ENDC
@@ -665,6 +1002,44 @@ KrnRsvWin           inc       ,x+       ; mark this page as used
                     addd      #RAMBlks  ; one entry per 8KB block
                     std       <D.BlkMap+2 ; save the memory block map end pointer
                   ELSE
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+********************************************************************
+* The FM77AV has 128KB: physical blocks $00-$0F and $30-$3F.  D.BlkMap and
+* D.BlkMap+2 were set up above (64 entries).  Blocks 0 and 1 are the system
+* globals, $3E and $3F the kernel region, $10-$2F are not RAM (XM7 returns
+* $FF there and ignores writes; 77AVEMU has RAM at $20-$2F but that is not
+* part of a 128KB machine) so they are marked NotRAM.
+                    ldx       <D.BlkMap ; get the pointer to the block map
+                    lda       #RAMinUse ; get the RAM in use flag
+                    sta       SysBlk0,x ; system globals, block 0
+                    sta       SysBlk1,x ; system globals, block 1
+                    sta       KrnBlk2,x ; kernel region, block $3E
+                  IFNE    mbs1
+                    sta       KrnBlk3,x ; MB-S1: slot 13 of the kernel region
+                  ENDC
+                    sta       KrnBlk,x  ; kernel region, block $3F
+                  IFNE    fm77av40 ; begin conditional assembly for the FM77AV40 family
+* FM77AV40 family: probe the RAM above the 128KB (see FM40Size), which also
+* sets the end of the block map (256 entries) and D.MemSz.
+                    lbsr      FM40Size  ; mark the block map
+                  ELSE
+                  IFNE    fm11+mbs1 ; begin conditional assembly for the FM-11 and the MB-S1
+* FM-11, MB-S1: the pages REL found (FM11Map), which also sets the end of the
+* block map (256 entries) and D.MemSz.
+                    lbsr      FM11Map   ; mark the block map
+                  ELSE
+                    leax      NoRAM.Lo,x ; first block that is not RAM
+                    lda       #NotRAM   ; load the "Not RAM" flag
+                    ldb       #NoRAM.Hi-NoRAM.Lo+1 ; number of blocks to mark
+fm7mk@              sta       ,x+       ; mark them all
+                    decb                ; are we done?
+                    bne       fm7mk@    ; not yet
+                    ldb       #$10      ; 16 blocks of 8KB = 128KB
+                    stb       <D.MemSz  ; save the memory size for those who ask
+                  ENDC
+                  ENDC
+                    clrb                ; (the code below wants B = 0)
+                  ELSE
 ********************************************************************
 * Determine how many 8KB blocks of physical memory are available and
 * update the memory block map end pointer (D.BlkMap+2) accordingly.
@@ -749,6 +1124,7 @@ l@                  sta       ,x+       ; mark them all
                     sta       Bt.Block-$3F,x ; mark Bt.Block (X=D.BlkMap+$3F here)
                   ENDC
 *]]] i-MMU-nity PORT
+                  ENDC
 
                   ENDC
 
@@ -794,7 +1170,11 @@ l@                  sta       b,x       ; store the flag in the appropriate offs
                     ldd       <D.BtSz   ; get the bootfile size
                   ELSE
                     ldx       #Bt.Start ; start address of the boot track in memory
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lda       #Bt.Size/256 ; size of the boot track: $E000-$FBFF
+                  ELSE
                     lda       #18       ; size of the boot track is $1800
+                  ENDC
                   ENDC
 
 * Verify the modules in the boot area and update/build a module index.
@@ -851,6 +1231,36 @@ KrnBadCantCrsh      jmp       <D.Crash  ; obviously can't do it, crash machine
 
 * Update the system memory map to reserve the area the kernel uses.
 KrnSystemMemoryMap  ldx       <D.SysMem ; get the system memory map pointer
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* The kernel region is pages Bt.Start/256 to $FB, the fixed hardware area
+* $FC00-$FFFF (shared RAM, I/O, boot RAM, vectors) is not RAM for the allocator
+                  IFNE    mbs1
+* MB-S1: the ROM and the I/O area $F000-$FFFF (pages $F0-$FF) are not RAM
+                    ldb       #HwPage   ; first page of the fixed hardware area
+                    abx                 ; point to it
+                    lda       #NotRAM   ; get the "not RAM" flag
+                    ldb       #256-HwPage ; number of pages
+mbshw@              sta       ,x+       ; mark them
+                    decb
+                    bne       mbshw@
+                    ldx       <D.SysMem ; get the system memory map pointer
+                    ldb       #Bt.Start/256 ; MSB of the start of the boot area
+                    abx                 ; point to Bt.Start - start of the boot area
+                    ldb       #HwPage-(Bt.Start/256) ; number of pages of the kernel region
+                  ELSE
+                    ldb       #$FC      ; first page of the fixed hardware area
+                    abx                 ; point to it
+                    lda       #NotRAM   ; get the "not RAM" flag
+                    sta       ,x+       ; $FC
+                    sta       ,x+       ; $FD
+                    sta       ,x+       ; $FE
+                    sta       ,x        ; $FF
+                    ldx       <D.SysMem ; get the system memory map pointer
+                    ldb       #Bt.Start/256 ; MSB of the start of the boot area
+                    abx                 ; point to Bt.Start - start of the boot area
+                    ldb       #$FC-(Bt.Start/256) ; number of pages of the kernel region
+                  ENDC
+                  ELSE
                   IFNE    BtPreld ; begin conditional assembly for BtPreld
                     lda       #NotRAM   ; get the "not RAM" flag
                     ldb       <D.BtPtr  ; and the boot pointer MSB
@@ -860,12 +1270,17 @@ KrnSystemMemoryMap  ldx       <D.SysMem ; get the system memory map pointer
                     abx                 ; point to Bt.Start - start of the boot area
                     comb                ; we have $FF-$ED pages to mark as "RAM in use"
                     sta       b,x       ; mark I/O as not RAM
+                  ENDC
 KrnRAMUseFlag       lda       #RAMinUse ; get the "RAM in use" flag
 KrnMarkPage         sta       ,x+       ; mark this page
                     decb                ; done?
                     bne       KrnMarkPage ; no, keep going
                     ldx       <D.BlkMap ; get the pointer to the start of the block map
                     sta       KrnBlk,x  ; mark kernel block as "RAM in use", instead of "Module in block"
+                  IFNE    mbs1
+                    sta       KrnBlk2,x ; the other two blocks of the kernel region too
+                    sta       KrnBlk3,x
+                  ENDC
 S.AltIRQ            rts                 ; return
 
 * Link module pointed to by X
@@ -1278,6 +1693,11 @@ S.SysIRQ
                     clr       <D.SSTskN ; clear out the memory copy (task 0)
                     jsr       [>D.SvcIRQ] ; call the routine (normally Clock calling D.Poll)
                     inc       <D.SSTskN ; save the task number for system state
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lda       <D.USet   ; the map set of the user state
+                    sta       <D.TINIT  ; update the shadow register
+                    sta       >DAT.Task ; switch to it
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: D.TINIT holds raw task#, just write it to DAT.Task
                     lda       <D.TINIT  get the user's task number
@@ -1287,6 +1707,7 @@ S.SysIRQ
                     ora       <D.TINIT  ; merge the task bit into the shadow version
                     sta       <D.TINIT  ; update the shadow register
 IRQTaskSwitch       sta       >DAT.Task ; save to the DAT as well
+                  ENDC
                   ENDC
                     bra       DoneIRQ   ; check for error and exit
 
@@ -1309,12 +1730,17 @@ KrnSysProcDesc      ldx       <D.SysPrc ; get the system process descriptor poin
                     orcc      #IntMasks ; shut off interrupts
                     sta       <D.SSTskN ; save the task number for system state
                     beq       Fst2      ; if task 0, we're done
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lda       <D.USet   ; the map set of the user state
+                    sta       <D.TINIT  ; update the shadow register
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: D.TINIT holds raw task#, just write it to DAT.Task
                     lda       <D.TINIT  get the user's task number
                   ELSE
                     ora       <D.TINIT  ; merge task bit into the shadow register
                     sta       <D.TINIT  ; update the shadow register
+                  ENDC
                   ENDC
                   ENDC            ; conditional assembly
 KrnRestoreTask      sta       >DAT.Task ; save to the DAT as well
@@ -1326,6 +1752,10 @@ Fst2                leas      ,u        ; put stack ptr into U
 * Entry: X = The Process descriptor pointer.
 *        U = The stack pointer.
 KrnJoin2            equ       *         ; define assembler symbol KrnJoin2
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lda       <D.USet   ; the map set of the user state
+                    sta       <D.TINIT  ; update the shadow register
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: D.TINIT holds the raw task# (set by KrnWeGngBack); write it
 * straight to the DAT.  The CoCo3 task-1 bit set (ora/oim #$01) corrupts an
@@ -1342,12 +1772,17 @@ KrnJoin2            equ       *         ; define assembler symbol KrnJoin2
                     sta       <D.TINIT  ; save it back
                   ENDC
                   ENDC
+                  ENDC
                     sta       >DAT.Task ; save it to the DAT
                     leas      ,y        ; point to the new stack
                     tstb                ; is the stack at SWISTACK?
                     bne       MyRTI     ; no, we're doing a system-state rti
                   IFNE    H6309   ; begin conditional assembly for H6309
+                  IFNE    fm7av
+                    ldw       #R$Size   ; (the map set cache of KrnWeGngBack does not leave E = 0)
+                  ELSE
                     ldf       #R$Size   ; e=0 from call to KrnWeGngBack before
+                  ENDC
                     ldu       #Where+SWIStack ; point to the stack
                     tfm       u+,y+     ; move the stack from the top of memory to user memory
                   ELSE
@@ -1364,6 +1799,10 @@ MyRTI               rti                 ; return from IRQ
 * Execute routine in task 1 pointed to by U.
 * This comes from user requested SWI vectors.
 KrnJoin3            equ       *         ; define assembler symbol KrnJoin3
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    ldb       <D.USet   ; the map set of the user state
+                    stb       <D.TINIT  ; update the shadow register
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: D.TINIT holds the raw task#; write it straight to the DAT
 * (the CoCo3 ora/oim #$01 toggle is wrong for the N-task DAT, both CPUs)
@@ -1378,6 +1817,7 @@ KrnJoin3            equ       *         ; define assembler symbol KrnJoin3
                     stb       <D.TINIT  ; save it back
                   ENDC
                   ENDC
+                  ENDC
                     stb       >DAT.Task ; save it to the DAT
                     jmp       ,u        ; jump to the routine
 
@@ -1385,6 +1825,10 @@ KrnJoin3            equ       *         ; define assembler symbol KrnJoin3
 *  by <D.Flip1). All registers are already preserved on stack for the RTI.
 S.Flip1             ldb       #2        ; get the tsk image entry number x2 for Grfdrv (task 1)
                     bsr       KrnWeGngBack ; copy over the DAT image
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lda       <D.USet   ; the map set of the user state
+                    sta       <D.TINIT  ; update the shadow register
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: D.TINIT set by KrnWeGngBack, write directly (GrfDrv not used;
 * the CoCo3 ora/oim #$01 toggle is wrong for the N-task DAT, both CPUs)
@@ -1399,6 +1843,7 @@ S.Flip1             ldb       #2        ; get the tsk image entry number x2 for 
                     sta       <D.TINIT  ; save it back
                   ENDC
                   ENDC
+                  ENDC
                     sta       >DAT.Task ; save it to the DAT
                     inc       <D.SSTskN ; increment the system state task number
                     rti                 ; return
@@ -1407,7 +1852,11 @@ S.Flip1             ldb       #2        ; get the tsk image entry number x2 for 
 KrnWeGngBack        equ       *
                   IFEQ    picothing ; assemble when not picothing
                     cmpb      <D.Task1N ; are we going back to the same task?
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lbeq      KrnReturn2 ; without the DAT image changing?
+                  ELSE
                     beq       KrnReturn2 ; without the DAT image changing?
+                  ENDC
                     stb       <D.Task1N ; no, save current task in map type 1
                   ENDC
                   IFNE    picothing ; begin conditional assembly for picothing
@@ -1426,7 +1875,49 @@ KrnWeGngBack        equ       *
                     ldx       #DAT.Regs ; get the MMU start register for the process
 *]]] Wildbits PORT
                   ELSE
-                    ldx       #DAT.Regs+8 ; get the MMU start register for process
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* The map sets 1 .. D.MapSets-1 cache the DAT images of the user tasks (CacheTab:
+* the task number loaded in each set).  A task that is in a set only has the set
+* selected (D.USet); otherwise an empty set, or the next one in turn, gets the 16
+* page registers.  Entry: B = task number * 2.  Exit: Y kept, A, B, X, U destroyed.
+                    pshs      b         ; the task number * 2
+                    lsrb                ; the task number
+                    leax      CacheTab,pcr ; entry 0 (no cache entry) is the next victim
+                    lda       <D.MapSets ; number of sets
+fm7sc@              deca                ; set numbers D.MapSets-1 down to 1
+                    beq       fm7ms@    ; not in a set
+                    cmpb      a,x       ; is this set the task's?
+                    bne       fm7sc@    ; no
+                    sta       <D.USet   ; yes: use it, nothing to load
+                    puls      b,pc      ; return
+fm7ms@              lda       <D.MapSets ; look for an empty set
+fm7se@              deca
+                    beq       fm7rr@    ; none: take the next one in turn
+                    tst       a,x
+                    bne       fm7se@
+                    bra       fm7ld@    ; A = an empty set
+fm7rr@              lda       ,x        ; the next set in turn
+                    beq       fm7r1@    ; (0 = not set yet)
+                    cmpa      <D.MapSets
+                    blo       fm7r2@
+fm7r1@              lda       #1
+fm7r2@              pshs      a         ; the victim
+                    inca
+                    cmpa      <D.MapSets
+                    blo       fm7r3@
+                    lda       #1
+fm7r3@              sta       ,x        ; the one after
+                    puls      a
+fm7ld@              stb       a,x       ; the set now holds this task
+                    sta       <D.USet   ; and the user state uses it
+                    ldb       #DAT.BlCt
+                    mul                 ; D = the register offset of the set
+                    addd      #DAT.Regs
+                    tfr       d,x       ; X = the page registers of the set
+                    puls      b         ; the task number * 2 again
+                  ELSE
+                    ldx       #DAT.Regs+DAT.BlCt ; get the MMU start register for process
+                  ENDC
                   ENDC
                   ENDC
                   IFEQ    picothing ; assemble when not picothing
@@ -1437,6 +1928,56 @@ KrnWeGngBack        equ       *
 * Update 8 MMU mappings.
 * X = address of 1st DAT MMU register to update
 * U = address of DAT image to update into MMU
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* Load the 16 page registers of a map set from a DAT image.  The registers
+* at $FD80 are those of the *selected* set, and selecting a set also
+* switches the translation, so the 16 values are copied to a buffer in the
+* kernel region (mapped in every set) first, then the set is selected and
+* the registers are written without touching the stack (it lives in the
+* system map) or the direct page, then set 0 is selected again.
+*
+* Entry: X = DAT.Regs + DAT.BlCt * (map set number)  (DAT.Regs: system map)
+*        U = DAT image (2 bytes per slot, the low byte is the page)
+* Exit:  A, B, X, U destroyed as on the CoCo 3, interrupt state as on entry
+KrnActualMMUBlock   pshs      cc,y      ; save the interrupt state and Y
+                    orcc      #IntMasks ; no IRQ/FIRQ while another map is selected
+                    leau      1,u       ; point to the actual MMU block
+                    leay      MMRBuf,pcr ; the buffer in the kernel region
+                    ldb       #DAT.BlCt ; number of slots
+fm7cp@              lda       ,u++      ; get a page number
+                    sta       ,y+       ; save it in the buffer
+                    decb                ; done?
+                    bne       fm7cp@    ; no, keep going
+                  IFNE    mbs1
+                    lda       #KrnBlk3  ; the kernel region is the same in all maps:
+                    sta       -3,y      ; slot 13 ...
+                  ENDC
+                    lda       #KrnBlk2  ; the kernel region is the same in all maps:
+                    sta       -2,y      ; slot 14 ...
+                    lda       #KrnBlk
+                    sta       -1,y      ; ... and slot 15
+                    leay      -DAT.BlCt,y ; back to the start of the buffer
+                    tfr       x,d       ; DAT.Regs + DAT.BlCt * set
+                    subd      #DAT.Regs ; DAT.BlCt * set
+                  IFEQ    DAT.BlCt-16
+                    lsrb
+                    lsrb
+                    lsrb
+                    lsrb                ; B = set number
+                  ELSE
+                    ERROR     DAT.BlCt must be 16 for the FM77AV map set code
+                  ENDC
+                    ldx       #DAT.Regs ; the registers of the selected set
+                    stb       >DAT.Task ; select the set: no stack, no direct page from here
+                    ldb       #DAT.BlCt ; number of slots
+fm7wr@              lda       ,y+       ; get a page number from the buffer
+                    sta       ,x+       ; write the page register
+                    decb                ; done?
+                    bne       fm7wr@    ; no, keep going
+                    clr       >DAT.Task ; back to the system map
+                    puls      cc,y,pc   ; restore the interrupt state and Y
+                    ENDC
+                  IFEQ    fm7av ; begin conditional assembly for not fm7av
 KrnActualMMUBlock   leau      1,u       ; point to the actual MMU block
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing DAT uses 1 byte per block register (not 2).
@@ -1478,6 +2019,7 @@ KrnBank             lda       ,u++      ; get a bank
                     clr       MMU_MEM_CTRL ; clear the DAT control flags
                   ENDC
 *]]] Wildbits PORT
+                  ENDC
                   ENDC
 KrnReturn2          rts                 ; return
 
@@ -1522,6 +2064,10 @@ KrnFasterClrXxxx    clra                ; (faster than CLR >$xxxx)
                     tfr       a,dp      ; aSSUME: A=0 from earlier
                   ENDC
 MapGrf              equ       *         ; come here from elsewhere, too
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    clra                ; set 0 = the system map
+                    sta       <D.TINIT  ; the shadow register (the user's set stays in D.USet)
+                  ELSE
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: force task 0 directly (masking bit 0 with anda/aim #$FE does
 * not yield task 0 for tasks > 1).  Applies to both the 6809 and HD6309
@@ -1535,6 +2081,7 @@ MapGrf              equ       *         ; come here from elsewhere, too
                     lda       <D.TINIT  ; get the shadow register
                     anda      #$FE      ; clear the task 0 bit
                     sta       <D.TINIT  ; and save it back
+                  ENDC
                   ENDC
                   ENDC
 MapT0               sta       >DAT.Task ; come here from elsewhere, too
@@ -1587,11 +2134,14 @@ SWICall             ldb       [R$PC,s]  ; get the op-code of the system call
 * CANNOT be vectored to L0EBF because the user SWI service routine has been
 * changed.
                     lda       <D.TINIT  ; get the shadow register
+                  IFEQ    fm7av ; begin conditional assembly for not fm7av
                     bita      #$01      ; check it without changing it
+                  ENDC
 
 * Change to LBEQ R.SysSvc to avoid JMP [,X]
 * and add R.SysSvc STA >DAT.Task ???
                     beq       MapT0     ; in map 0; restore the hardware and do system service
+                                        ; (fm7av: D.TINIT is the number of the selected set, 0 = system)
                     tst       <D.SSTskN ; get system state 0,1
                     bne       MapGrf    ; if in grfdrv, go to map 0 and do system service
                   ENDC
@@ -1670,7 +2220,11 @@ SWIStack
                     nop       ;         no operation placeholder
                     bra       SWI2VCT   ; sWI2 vector comes here
                     nop       ;         no operation placeholder
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    bra       FM7FIRQ   ; fIRQ vector comes here
+                  ELSE
                     bra       FIRQVCT   ; fIRQ vector comes here
+                  ENDC
                     nop       ;         no operation placeholder
                     bra       IRQVCT    ; iRQ vector comes here
                     nop       ;         no operation placeholder
@@ -1678,6 +2232,70 @@ SWIStack
                     nop       ;         no operation placeholder
                     bra       NMIVCT    ; nMI vector comes here
                     nop       ;         no operation placeholder
+
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* FM7FIRQ - FIRQ handler.  The kernel does not use FIRQ, but the FM-7 raises
+* it for the sub CPU attention and, as a level, for as long as the BREAK key
+* is pressed.  Read $FD04 (clears the attention), set F in the stacked CC
+* so that the interrupted program is not interrupted again, and return in
+* the map that was interrupted (no map switch: this code is in the kernel
+* region, which every map contains).
+                  IFNE    mbs1
+* MB-S1: the 60 Hz timer raises FIRQ, and nothing raises IRQ.  The FIRQ frame (CC, PC)
+* is turned into a full IRQ frame (E bit; or it is one already, when the kernel waits
+* in CWAI), the tick is flagged for the clock module (TickFlag), and the interrupt goes
+* on as an IRQ.  This code is in the kernel region, which every map holds.
+FM7FIRQ             tst       ,s        ; E bit of the stacked CC
+                    bmi       mbsfq@    ; set: the frame is a full one (CWAI)
+                    leas      -9,s      ; the old CC is at 9,s, the PC already at 10,s
+                    sta       1,s       ; A
+                    lda       9,s       ; CC
+                    ora       #$80      ; E: a full frame
+                    sta       ,s
+                    stb       2,s
+                    tfr       dp,a
+                    sta       3,s
+                    stx       4,s
+                    sty       6,s
+                    stu       8,s
+mbsfq@              lda       >TimerF   ; acknowledge the tick
+                    lda       #1
+                    sta       >TickFlag
+                    lbra      IRQVCT
+                  ELSE
+FM7FIRQ             pshs      a         ; the FIRQ stacked CC and PC only
+                    lda       >SubAtt   ; sub CPU attention flag / BREAK key
+                  IFNE    fm11 ; begin conditional assembly for the FM-11
+                    sta       >SubAtt   ; FM-11: a write acknowledges the attention
+                  ENDC
+                    lda       1,s       ; the interrupted CC
+                    ora       #FIRQMask ; no more FIRQ
+                    sta       1,s
+                    puls      a
+                    rti
+                  ENDC
+
+* KrnInvTask - the DAT image of task B changed or the task was released: the map
+* set that holds it (CacheTab) is empty now.  All registers are kept.
+KrnInvTask          pshs      a,b,x
+                    leax      CacheTab,pcr
+                    lda       <D.MapSets ; number of sets
+fm7iv@              deca                ; set numbers D.MapSets-1 down to 1
+                    beq       fm7iv9@
+                    cmpb      a,x       ; does the set hold this task?
+                    bne       fm7iv@
+                    clr       a,x       ; no more
+                    bra       fm7iv@
+fm7iv9@             puls      a,b,x,pc
+
+* The 16 page registers of a map set while they are written (see
+* KrnActualMMUBlock); in the kernel region, outside of the module
+MMRBuf              fill      0,DAT.BlCt
+* The map set cache: the number of the task whose DAT image is in each set (0 =
+* none); entry 0 is the set to take next when none is empty
+CacheTab            fill      0,16
+                  ENDC
+
 
                   IFNE    coco3+coco3fpga+immunity ; check the fixed vector-page end
                     fill      0,-((*-CoCoVectorEnd)*(*-CoCoVectorEnd)) ; require end at $FF00

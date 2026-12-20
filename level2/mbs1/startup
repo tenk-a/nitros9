@@ -1,0 +1,11 @@
+* Echo welcome message
+echo * Welcome to NitrOS-9 Level 2 *
+fminfo -w
+* The RAM disk /r0 (all the free RAM but a reserve, an empty file system)
+iniz r0
+* Lock shell and std utils into memory
+link shell
+load utilpak1
+* There is no hardware clock: ask for the time
+ensuretm </term
+date -t

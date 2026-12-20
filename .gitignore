@@ -36,6 +36,54 @@ helpmsg
 
 # usim09pt FRAM persistence file (emulator artifact, holds reset vector)
 picothing.fram
+
+# C++ disk tool of the FM-11 port
+level1/fm11/tools/mkdisk
+
+# C++ host tools of the FM-7 / FM77AV ports
+level1/fm7/tools/mkdisk
+level1/fm7/tools/mkkanjitest
+
+# optional defaults of the FM-7 / FM-11 / MB-S1 recipes and test scripts (port.mak, test.sh)
+/local/
+
+# distribution disks (recipes/fmdist/mkall.sh)
+/diskimage/
+
+# built files of the FM-7 / FM77AV / FM-11 / MB-S1 recipes and tools
+/recipes/fm7/*/ipl.bin
+/recipes/fm7/*/kernelfile
+/recipes/fm7av/*/ipl.bin
+/recipes/fm7av/*/kernelfile
+/recipes/fm11/*/fmstr.bin
+/recipes/fm11/*/ipl.bin
+/recipes/fm11/*/ipl.hd
+/recipes/fm11/*/kernel.hd
+/recipes/fm11/*/kernelfile
+/recipes/fm11/*/os9boot.hd
+/recipes/mark5/*/ipl.bin
+/recipes/mark5/*/kernelfile
+/recipes/mbs1/*/ipl.bin
+/recipes/mbs1/*/kernelfile
+/recipes/mbs1/floppy2hd/blank
+/recipes/fm*/*/*.2d
+/recipes/fm*/*/*.2hd
+/recipes/fm*/*/*.d77
+/recipes/fm11/*/*.img
+/recipes/m*/*/*.2d
+/recipes/m*/*/*.2hd
+/recipes/m*/*/*.d77
+/recipes/m*/*/*.d88
+/recipes/*/ni*/README
+/recipes/*/ni*/README.host
+/recipes/*/ni*/build.log
+/recipes/*/ni*/dist.stamp
+/recipes/fm*/*/inetd.conf
+/recipes/fm7av/l2dw_2dd/build.log
+/level1/fm7/.lst
+/level1/fm7/build/
+/level2/fm7av/build/
+
 recipes/coco3/games/.build/
 
 # Python validation bytecode

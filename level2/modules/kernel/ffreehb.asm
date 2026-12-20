@@ -19,7 +19,7 @@ FFreehbReturn       rts                 ; return
 
 FFreehbNumBlksReq   tfr       b,a       ; copy the number blocks requested to A
 * This gets called directly from within F$Link
-FFreehbInvertWithin suba      #$09      ; invert within 8
+FFreehbInvertWithin suba      #DAT.BlCt+1 ; invert within DAT.BlCt (8)
                     nega                ; negate
                     pshs      x,d       ; save X, the block number and the block count
                     ldd       #$FFFF    ; -1
@@ -82,7 +82,7 @@ FFreehbStartLoopBlk lda       #$FF      ; the value to start the loop at block 0
                     pshs      x,d       ; preserve X, flag, and block count
 *         lda   #$01           number to add to go to the next block (positive here)
                     nega                ; -(-1)=+1
-                    subb      #9        ; drop the block count to -8 to -1 (invert within 8)
+                    subb      #DAT.BlCt+1 ; drop the block count to -8 to -1 (invert within 8)
                     negb                ; negate so it is a positive number again
                     bra       FFreehbTarget ; go into the main find loop
 

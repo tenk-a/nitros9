@@ -1,0 +1,3 @@
+The console shows kanji (it needs the kanji ROM).
+tkkfep    kana-kanji input (PF10 = on / off); to start it:
+          tkkfep /dd/sys/tkkdic.dic </term &

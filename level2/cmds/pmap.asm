@@ -99,7 +99,11 @@ Entry               stu       <umem
 
                     leax      <Hdrcr,pcr          print line
                     lbsr      PrintL1             print it
+                    ifeq      DAT.BlSz-8192
                     leax      <Head1,pcr
+                    else
+                    leax      >Head1,pcr          (the 4K header is longer)
+                    endc
                     lbsr      PrintL1             print it
                     leax      <Head2,pcr
 

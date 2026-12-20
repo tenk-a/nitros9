@@ -1,0 +1,8 @@
+echo * Welcome to NitrOS-9 Level 2 *
+fminfo -w
+* Lock shell and std utils into memory
+link shell
+load utilpak1
+* The time comes from the real time clock (Clock2); if the machine has
+* none, use: setime </term
+date -t

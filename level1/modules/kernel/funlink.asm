@@ -61,11 +61,7 @@ ex@                 rts                 ; return to the caller
 FUnLink             pshs      d,u       ; preserve register stack pointer and make a buffer
                     ldd       R$U,u     ; get pointer to module header
                     tfr       d,x       ; copy it to X
-                    lsra                ; divide MSB by 32 to get DAT block offset
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    BLK.LSRA            ; divide MSB by 32 (16 with 4KB blocks) to get DAT block offset
                     sta       ,s        ; save DAT block offset
                     lbeq      FUnlinkErrors ; zero, can't use so exit
                     ldu       <D.Proc   ; get pointer to current process
@@ -81,11 +77,7 @@ FUnlinkOffset       ldb       ,s        ; get current offset
                     ldd       b,u       ; get block link count
                     beq       FUnlinkWe ; already zero, get next one
                     lda       ,s        ; get block offset
-                    lsla                ; find offset into 64k map by multiplying by 32
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
+                    BLK.LSLA            ; find offset into 64k map by multiplying by 32 (16)
                     clrb                ; clear B
                     nega                ; update processor state
                   IFNE    H6309   ; begin conditional assembly for H6309
@@ -222,12 +214,8 @@ FUnlinkModuleEntry2 leax      MD$ESize,x ; point to next module entry
                     blo       FUnlinkMatch ; no, keep looking
 FUnlinkReturn       rts                 ; return
 
-FUnlinkRndUpNear    addd      #$1FFF    ; round up to nearest block
-                    lsra                ; calculate block # within 64k workspace
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+FUnlinkRndUpNear    addd      #DAT.BlSz-1 ; round up to nearest block
+                    BLK.LSRA            ; calculate block # within 64k workspace
                     rts                 ; return to caller
 
                   ENDC

@@ -83,6 +83,9 @@ print rmb 1
 INPTEE rmb 1
 errxit rmb 1
 temp rmb 1
+ ifeq Level-1
+modadr rmb 2 address of the module linked for the fork
+ endc
 devnam rmb 72
 modbuf rmb 18
 shlbuf rmb 400
@@ -1016,6 +1019,7 @@ shfork30 ldx <modnam restore module name
  bcs shfker ..return error if not found
 shfork35
  ifeq Level-1
+ sty <modadr
  ldy M$Mem,y get executable module's minimum
  endc
  tst <memsiz explicit memory given?
@@ -1037,8 +1041,7 @@ shfork40 lda #Prgrm+Objct
  ifgt Level-1
  os9 F$UnLoad release module
  else
- os9 F$Link
- os9 F$UnLink
+ ldu <modadr by address: F$Link cannot find it by a pathname
  os9 F$UnLink
  endc
  puls pc,u,y,x,b,a,cc release module

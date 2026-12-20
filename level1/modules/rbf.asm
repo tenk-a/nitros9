@@ -1077,7 +1077,7 @@ ReadLn              bsr       RdLn463   ; check if record locked for amount to b
                     bsr       RdLn447
                     pshs      u,y,x,b,a
                     exg       x,u
-                  IFNE    RBF6309
+                  IFNE    RBF6309*(1-TFR0BUG)
                     tfr       0,y       ; smaller, same speed as LDY #$0000
                   ELSE
                     ldy       #$0000
@@ -2426,7 +2426,7 @@ L0B02
                     puls      pc,y,b,cc
 
 L0B0C               equ       *
-                  IFNE    RBF6309
+                  IFNE    RBF6309*(1-TFR0BUG)
                     tfr       0,x
                   ELSE
                     ldx       #$0000

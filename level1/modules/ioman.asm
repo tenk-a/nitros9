@@ -55,6 +55,9 @@
 
                     ifp1
                     use       defsfile
+                    ifgt      Level-1
+                    use       datgeom.d ; DAT block geometry (BlSh, BlMk, ...) and shift macros
+                    endc
                     endc
 
 tylg                set       Systm+Objct
@@ -1254,16 +1257,12 @@ ValidateRWPath      bsr       GetPDesc  ; get path descriptor from path in A
                   ELSE
                     subd      #$0001    ; subtract 1 from count
                   ENDC
-                    lsra                ; / 2
-                    lsra                ; / 4
-                    lsra                ; / 8
-                    lsra                ; / 16
-                    lsra                ; / 32
+                    BLK.LSRA            ; / 32 (/ 16 with 4KB blocks): end block
                     ldb       R$X,u     ; get address of buffer to hold read data
-                    lsrb                ; divide by 16
-                    lsrb                ; continue buffer start block calculation
-                    lsrb                ; continue buffer start block calculation
-                    lsrb                ; finish buffer start block calculation
+                  IFNE    fm7av
+                    andb      #DAT.BlMk ; whole blocks only: the image is read by words
+                  ENDC
+                    IMG.LSRB            ; divide by 16 (8): buffer start block * 2
                     ldx       <D.Proc   ; get caller's process dsc ptr
                     leax      <P$DATImg,x ; point to process' DAT IMG
                     abx                 ; point to MMU block within image we will read into
@@ -1803,20 +1802,12 @@ CloseLoadedPath     lda       6,s       ; get path used for Load
                     beq       FreeTempBlocks ; if none, skip ahead
                     os9       I$Close   ; close path to file
 FreeTempBlocks      ldd       2,s       ; get mem requirement of some sort
-                    addd      #$1FFF    ; round up to even 8K boundary
-                    lsra                ; divide by 32 (for MMU block # in process space)
-                    lsra                ; continue conversion to 8K block count
-                    lsra                ; continue conversion to 8K block count
-                    lsra                ; continue conversion to 8K block count
-                    lsra                ; finish conversion to 8K block count
+                    addd      #DAT.BlSz-1 ; round up to even block boundary
+                    BLK.LSRA            ; divide by 32 (16) (for MMU block # in process space)
                     sta       2,s       ; save it
                     ldb       ,s        ; get previous allocation high byte/count
                     beq       DeleteTempProcess ; skip block release when nothing was allocated
-                    lsrb                ; divide by 32 (for MMU block # in process space?)
-                    lsrb                ; continue previous block-count conversion
-                    lsrb                ; continue previous block-count conversion
-                    lsrb                ; continue previous block-count conversion
-                    lsrb                ; finish previous block-count conversion
+                    BLK.LSRB            ; divide by 32 (16) (for MMU block # in process space?)
                     subb      2,s       ; subtract previous calc, to get # of 8K blocks we are returning to system
                     beq       DeleteTempProcess ; skip block map update when no blocks need release
                     ldx       <$15,s    ; get our temp process descriptor ptr
@@ -1869,20 +1860,12 @@ ReadIntoLoadProcess pshs      y,x,d     ; save requested byte count and buffer s
                     std       4,s       ; save updated end address
                     cmpd      8,s       ; compare against mapped high-water mark
                     bls       ReadModuleChunk ; read directly if existing mapping is sufficient
-                    addd      #$1FFF    ; round up to even 8K
-                    lsra                ; /32 to calculate block # within 64K process space
-                    lsra                ; continue conversion to 8K block number
-                    lsra                ; continue conversion to 8K block number
-                    lsra                ; continue conversion to 8K block number
-                    lsra                ; finish conversion to 8K block number
-                    cmpa      #$07      ; is it in the last 8K block?
+                    addd      #DAT.BlSz-1 ; round up to even block
+                    BLK.LSRA            ; /32 (/16) to calculate block # within 64K process space
+                    cmpa      #DAT.BlCt-ROMCount ; is it in the last block (the kernel blocks)?
                     bhi       ProcessMemoryFull ; yes, Process Memory Full error
                     ldb       8,s       ; get block # we save earlier
-                    lsrb                ; /32 to calculate block # within 64k process space
-                    lsrb                ; continue old block number calculation
-                    lsrb                ; continue old block number calculation
-                    lsrb                ; continue old block number calculation
-                    lsrb                ; finish old block number calculation
+                    BLK.LSRB            ; /32 (/16) to calculate block # within 64k process space
                   IFNE    H6309
                     subr      b,a       ; calc start block # within 64k process space
                     lslb                ; *2 for 2 bytes/per entry in DAT image
@@ -1923,13 +1906,13 @@ AllocateFreeBlock   inc       -1,y      ; flag unused block as RAM IN USE
                     std       ,u++      ; save block # in process' DAT IMG
                   IFNE    H6309
                     lde       8,s       ; get current high-water address byte
-                    adde      #$20      ; ? i think add 8K (high byte) to ???
+                    adde      #DAT.BlSz/256 ; ? i think add 8K (high byte) to ???
                     ste       8,s       ; save updated high-water address byte
                     decf                ; dec # of 8K blocks left we need to allocate for temp process
                   ELSE
                     pshs      a         ; preserve DAT block high byte
                     lda       9,s       ; get current high-water address byte
-                    adda      #$20      ; ? i think add 8K (high byte) to ???
+                    adda      #DAT.BlSz/256 ; ? i think add 8K (high byte) to ???
                     sta       9,s       ; save updated high-water address byte
                     puls      a         ; restore DAT block high byte
                     leax      -1,x      ; dec # of 8K blocks left we need to allocate for temp process

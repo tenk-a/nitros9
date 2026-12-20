@@ -1,0 +1,27 @@
+NitrOS-9 for the Fujitsu FM-7 / FM77AV / FM-11 and the
+Hitachi MB-S1 / BML3: licenses
+
+NitrOS-9
+  A community-maintained distribution of Microware OS-9
+  for the 6809 and 6309, by The NitrOS-9 Project:
+  https://github.com/nitros9project/nitros9
+  The NitrOS-9 sources carry no license file of their own.
+
+The ports to the FM-7 / FM77AV / FM-11 / MB-S1 / BML3
+  (the drivers, boot code, kernel parts and commands of
+  these machines)
+  https://github.com/tenk-a/nitros9
+
+The UNIX-like commands in BIN, on the mx disks and the
+DriveWire host volumes
+  Copyright (C) 2026 9dOS Project.
+  License: zlib, the text is in SYS/tools.txt.
+
+tkkfep and kkfep (kana-kanji input, on the mx disks and the
+DriveWire host volumes of the FM77AV / FM-11; tkkfep also
+on the bk disk of the FM-7)
+  License: zlib, the text is in SYS/kkfep.txt.
+  The zlib license covers the programs only. Their
+  dictionaries SYS/kkdic.dic and SYS/tkkdic.dic are made
+  from pubdic+ and follow the terms of pubdic+, in
+  SYS/kkdic.txt and SYS/tkkdic.txt.

@@ -168,12 +168,8 @@ FExitTarget2        decb                ; done?
                     clra                ; get starting block
                     ldb       P$PagCnt,x ; get page count
                     beq       FExitDproc ; none there, skip ahead
-                    addb      #$1F      ; round it up
-                    lsrb                ; divide by 32 to get block count
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
+                    addb      #DAT.BlOf ; round it up
+                    BLK.LSRB            ; divide by 32 (16 with 4KB blocks) to get block count
                     os9       F$DelImg  ; delete the ram & DAT image
 * Unlink the module
 FExitDproc          ldd       <D.Proc   ; load D from <D.Proc

@@ -89,6 +89,18 @@ FAllprcTarget       stx       ,y++      ; store X at ,y++
                     ldx       #KrnBlk   ; 2-byte entry: high=$00, low=KrnBlk
                     stx       -(DAT.ImSz/DAT.BlCt),y ; store in slot 7 (Y is past end)
                   ENDC
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+* The last two slots are the kernel region in every map (physical blocks
+* $3E and $3F): never free, so that F$FreeHB and F$AllImg skip them.
+                  IFNE    mbs1
+                    ldx       #KrnBlk3  ; MB-S1: slot 13 is the kernel region too
+                    stx       -(3*DAT.ImSz/DAT.BlCt),y ; store in slot 13 (Y is past end)
+                  ENDC
+                    ldx       #KrnBlk2  ; 2-byte entry: high=$00, low=KrnBlk2
+                    stx       -(2*DAT.ImSz/DAT.BlCt),y ; store in slot 14 (Y is past end)
+                    ldx       #KrnBlk   ; 2-byte entry: high=$00, low=KrnBlk
+                    stx       -(DAT.ImSz/DAT.BlCt),y ; store in slot 15
+                  ENDC
                     clrb                ; clear carry
 FAllprcReturn2      rts                 ; return
 

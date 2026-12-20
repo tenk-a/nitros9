@@ -79,6 +79,7 @@ Network             equ       0         ; set to 1 to enable network I/O ptrs
 
                   IFP1
                     use       defsfile  ; include source file defsfile
+                    use       datgeom.d ; DAT block geometry (BlSh, BlMk, MvBlk, ...) and shift macros
                     use       cocovtio.d ; include source file cocovtio.d
                   ENDC
 
@@ -263,7 +264,7 @@ Krnp2InitModule3    ldu       <D.Init   ; get init module pointer
                     jsr       <D.BtBug  ; call routine at <D.BtBug
                     lda       #Objct    ; get module type
                     clrb                ; get mem size
-                  IFNE    H6309   ; begin conditional assembly for H6309
+                  IFNE    H6309*(1-TFR0BUG) ; begin conditional assembly for H6309 (TFR0BUG: see fm11.d)
                     tfr       0,y       ; get parameter size
                   ELSE
                     ldy       #$0000    ; load Y from #$0000

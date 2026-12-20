@@ -1,0 +1,8 @@
+tkkfep    kana-kanji input; the startup starts it with the
+          dictionary SYS/tkkdic.dic.  PF10 = on / off.
+          tkkfep -o /dd/sys/tkkdic.dic </term &  starts
+          it on.
+kkfep     the larger kana-kanji input (phrases and
+          inflections); to use it, change the tkkfep line
+          of the startup to:
+          kkfep /dd/sys/kkdic.dic </term &

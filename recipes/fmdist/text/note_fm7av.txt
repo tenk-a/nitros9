@@ -1,0 +1,3 @@
+fminfo    the machine (FM77AV, AV20, AV40, AV40EX ...) and
+          its 2DD drives; /E0 /E1 are the drives 0 and 1
+          with 2DD media (AV20 and later).

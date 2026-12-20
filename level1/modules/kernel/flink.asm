@@ -133,7 +133,7 @@ FLinkModule         ldd       MD$MPtr,x ; get module pointer
                     pshs      d,x       ; preserve that & directory pointer
                     ldy       MD$MPDAT,x ; get module DAT image pointer
                     ldd       MD$MBSiz,x ; get block size
-                    addd      #$1FFF    ; round it up
+                    addd      #DAT.BlSz-1 ; round it up
                   IFNE    wildbits
 * wildbits (2026-09-06): the core keeps THREE pages fixed at the top of every map ($FD00-$FFFF:
 * the kernel's shadow-RAM tail and two I/O pages), not the CoCo3's two ($FE00-$FFFF), so the
@@ -158,18 +158,11 @@ FLinkModule         ldd       MD$MPtr,x ; get module pointer
 FLinkWbNoBump       equ       *
                   ELSE
                     tfr       a,b       ; transfer register value a,b
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
+                    BLK.LSRB            ; B = number of blocks needed
 *         adda   #$02
                     lsra                ; shift or rotate and update condition codes
                     inca                ; instead of adda #2, above
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    IMG.LSRA            ; A = (A + 2) / 32 (/ 16 with 4KB blocks)
                   ENDC
                     pshs      a         ; save a on the stack
                     leau      ,y        ; point to module DAT image

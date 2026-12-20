@@ -56,12 +56,12 @@ FMoveTarget         pshs      d,x,y,u   ; preserve it all
                     subd      6,s       ; subtract 6,s from D
                     pshs      d         ; save distance to end??
                     ldx       8,s       ; get source pointer
-                    leax      -$6000,x  ; make X point to where we'll map block ($a000)
+                    leax      >MvWin1,x ; make X point to where we'll map block ($a000)
                     ldu       4,s       ; get destination pointer
-                    leau      -$4000,u  ; make U point to where we'll map block ($c000)
+                    leau      >MvWin2,u ; make U point to where we'll map block ($c000)
                     ldy       <D.SysDAT ; get ptr to system DAT image
-                    lda       11,y      ; get MMU block #5
-                    ldb       13,y      ; get MMU block #6
+                    lda       MvOff1,y  ; get MMU block #5
+                    ldb       MvOff2,y  ; get MMU block #6
                   IFNE    H6309   ; begin conditional assembly for H6309
                     tfr       d,y       ; move to Y since unused in loop below
                   ENDC
@@ -112,9 +112,9 @@ FMoveBytes2         cmpw      #$0100    ; less than 256 bytes?
                     ldw       #$0100    ; force to 256 bytes
 FMoveCount          stw       12,s      ; save count
                     orcc      #IntMasks ; shut off interrupts
-                    std       >DAT.Regs+5 ; map in the blocks
+                    std       >DAT.Regs+MvBlk ; map in the blocks
                     tfm       x+,u+     ; copy up to 256 bytes (max 774 cycles)
-                    sty       >DAT.Regs+5 ; restore system blocks 5&6 to normal
+                    sty       >DAT.Regs+MvBlk ; restore system blocks 5&6 to normal
                   IFNE    picothing ; begin conditional assembly for picothing
 * Undo the fixed-window bias for any side whose page was KrnBlk.  The
 * image pointers have not been bumped yet, so re-reading the entries
@@ -137,7 +137,7 @@ udst@               equ       *         ; both pointers window-relative again
                     ldd       ,s        ; get current offset in block
                     subd      12,s      ; need to switch source block?
                     bne       FMoveUpdSrcOff ; no, skip ahead
-                    lda       #$20      ; B=0 from 'bne' above
+                    lda       #DAT.BlSz/256 ; B=0 from 'bne' above
                     subr      d,x       ; reset source back to begining of block
                     inc       11,s      ; add 2 to source DAT pointer
                     inc       11,s      ; increment 11,s
@@ -145,7 +145,7 @@ FMoveUpdSrcOff      std       ,s        ; save updated source offset in block
                     ldd       2,s       ; get destination offset
                     subd      12,s      ; need to switch destination block?
                     bne       FMoveUpdDstOff ; no, skip ahead
-                    lda       #$20      ; B=0 from 'bne', above
+                    lda       #DAT.BlSz/256 ; B=0 from 'bne', above
                     subr      d,u       ; reset destination back to beginning of block
                     inc       7,s       ; add 2 to destination DAT pointer
                     inc       7,s       ; increment 7,s
@@ -209,7 +209,7 @@ ndst@               puls      y         ; reload the (possibly adjusted) pages
                   ENDC
                     orcc      #IntMasks ; shut IRQ's off
                     stb       <D.IRQTmp+1 ; save copy of current copy block size
-                    sty       >DAT.Regs+5 ; swap in source/dest MMU blocks into $A000-$DFFF
+                    sty       >DAT.Regs+MvBlk ; swap in source/dest MMU blocks into $A000-$DFFF
 ***** NO STACK USE BETWEEN HERE.....
                     andb      #$07      ; 2 1st, do single byte copies for 1-7 leftover bytes
                     beq       FMoveSizeBack ; 3 No leftovers, go to 8 byte copy routine
@@ -235,9 +235,9 @@ FMoveCyclsPerByts   pulu      y,d       ; 9 55 cycles per 8 bytes copied
                     bne       FMoveCyclsPerByts ; 3
                     exg       x,u       ; 8 Swap updated source/dest ptrs
 FMoveSystemDAT      ldy       <D.SysDAT ; 6 Get system DAT pointer
-                    lda       $0B,y     ; 5 Get original MMU blocks
-                    ldb       $0D,y     ; 5
-                    std       >DAT.Regs+5 ; 6 Restore originals
+                    lda       MvOff1,y  ; 5 Get original MMU blocks
+                    ldb       MvOff2,y  ; 5
+                    std       >DAT.Regs+MvBlk ; 6 Restore originals
 ***** AND HERE...........
                   IFNE    picothing ; begin conditional assembly for picothing
 * Undo the fixed-window bias for any side whose page was KrnBlk.  The
@@ -299,7 +299,7 @@ FMoveTaskImageTable ldu       <D.TskIPt ; get task image ptr table
                     lslb                ; shift or rotate and update condition codes
                     ldu       b,u       ; get ptr to this task's DAT image
                     tfr       x,d       ; copy logical address to D
-                    anda      #%11100000 ; keep only which 8K bank it's in
+                    anda      #DAT.BlMk ; keep only which 8K bank it's in
                     beq       FMoveReturn ; bank 0, no further calcs needed
                     clrb                ; force it to start on an 8K boundary
                   IFNE    H6309   ; begin conditional assembly for H6309
@@ -311,8 +311,7 @@ FMoveTaskImageTable ldu       <D.TskIPt ; get task image ptr table
                     tfr       d,x       ; transfer register value d,x
                     puls      d         ; restore d from the stack
                   ENDC
-                    lsra                ; calculate offset into DAT image to get proper
-                    lsra                ; 8K bank (remember that each entry in a DAT image
-                    lsra                ; is 2 bytes)
-                    lsra                ; shift or rotate and update condition codes
+                    IMG.LSRA            ; calculate offset into DAT image to get proper
+*                                     8K bank (remember that each entry in a DAT image
+*                                     is 2 bytes)
 FMoveReturn         rts                 ; return to caller

@@ -75,6 +75,12 @@ FAlltskJoin         equ       *         ; define assembler symbol FAlltskJoin
                     ldx       <D.TskIPt ; get task image table pointer
                     lslb                ; account for 2 bytes/entry
                     stu       b,x       ; save DAT image pointer in task table
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    pshs      b         ; the task number * 2
+                    lsrb                ; the task number
+                    lbsr      KrnInvTask ; a map set that holds its old image is stale
+                    puls      b         ; the task number * 2 again
+                  ENDC
                   IFNE    picothing ; begin conditional assembly for picothing
 * Pico-Thing: every task has its own hardware DAT registers.
 * Compute X = DAT.Regs + task# x 8.  B = task# x 2 here.
@@ -143,6 +149,9 @@ FRelTsk             ldb       R$B,u     ; get task # to release
 FAlltskTarget3      pshs      b,x       ; preserve it & X
                     tstb                ; check out B
                     beq       FAlltskReturn4 ; if system task, don't bother deleting the task
+                  IFNE    fm7av ; begin conditional assembly for fm7av
+                    lbsr      KrnInvTask ; a map set that holds this task is free
+                  ENDC
                     ldx       <D.Tasks  ; get task table ptr
                     clr       b,x       ; clear out the task
 FAlltskReturn4      puls      b,x,pc    ; restore regs & return

@@ -1,0 +1,10 @@
+echo * Welcome to NitrOS-9 Level 1 *
+fminfo -w
+echo *  DriveWire: /x0 /x1         *
+* the time from the DriveWire server (dwtime); without an answer
+* ensuretm asks for it
+-x
+dwtime -q
+x
+ensuretm </term
+date -t

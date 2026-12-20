@@ -27,6 +27,15 @@
 * Fixed a crash in Term by adding a check for DWSubAddr of $0000
 * (possible if Init fails due to subroutine module not being in
 *  memory and I$Detach calls Term)
+*
+*   5      2026/12/05  NitrOS-9 FM-7 family / FM-11 / MB-S1
+* With -DDWSYNC=1: a read whose answer broke off (a time-out after some bytes
+* came, a receive error, no status byte after the data) is tried again with
+* OP_REREADEX / OP_REREAD, and a write without its status byte with OP_REWRIT,
+* up to NUMRETRIES times; a read that got no byte at all fails at once (no
+* server).  The transport (dwio_8251.asm edition 3, dwio_mbs1.asm edition 2)
+* puts the server in step again before the next request and returns in Y the
+* bytes that did not come at a time-out.
 
                     nam       rbdw
                     ttl       DriveWire RBF driver
@@ -43,7 +52,11 @@ NumDrvs             set       4
 tylg                set       Drivr+Objct
 atrv                set       ReEnt+rev
 rev                 set       $01
+                    ifdef     DWSYNC
+edition             set       5
+                    else
 edition             set       4
+                    endc
 
                     mod       eom,name,tylg,atrv,start,size
 
@@ -53,6 +66,11 @@ retries             rmb       1
 size                equ       .
 
                     fcb       DIR.+SHARE.+PEXEC.+PREAD.+PWRIT.+EXEC.+UPDAT.
+
+                    ifdef     DWCTL
+SS.DWPar            equ       $D4                 run-time parameters of the transport (below)
+SS.DWTime           equ       $D5                 GetStat: the server's time (below)
+                    endc
 
 name                fcs       /rbdw/
                     fcb       edition
@@ -210,7 +228,11 @@ ReadSect            pshs      cc
                     ldb       #E$Unit
                     bra       ReadEr2
 Read1               sta       driveno,u
+                    ifdef     DWPLAIN
+                    lda       #OP_READ            plain OP_READ (see below)
+                    else
                     lda       #OP_READEX          load A with READ opcode
+                    endc
 
 Read2
                     ldb       driveno,u
@@ -225,13 +247,75 @@ Read2
                     orcc      #IntMasks
                     jsr       DW$Write,u
 
+                    ifdef     DWPLAIN
+* Plain OP_READ / OP_REREAD (assembled with -DDWPLAIN=1, for a slow line: the FM-7 family
+* RS-232C at 9600 baud).  The server answers with its status byte, the 16 bit sum of the
+* sector and the 256 bytes, and then waits for nothing: with OP_READEX it waits for our sum
+* after the data and gives up after 250 ms (pyDriveWire), which 256 bytes at 9600 baud
+* (267 ms) do not allow.  A wrong sum or the status E$CRC asks for OP_REREAD.
+                    leas      -3,s                0,s status  1,s the server's sum  (the frame is 3 deeper)
+                    leax      ,s
+                    ldy       #1
+                    jsr       DW$Read,u
+                    ifdef     DWSYNC
+                    bcs       RdPCRC              a receive error: try again
+                    bne       RdPEr               no status byte: no server
+                    else
+                    bcs       RdPEr
+                    bne       RdPEr
+                    endc
+                    leax      1,s
+                    ldy       #2
+                    jsr       DW$Read,u
+                    ifdef     DWSYNC
+                    bcs       RdPCRC              the answer broke off: try again
+                    bne       RdPCRC
+                    else
+                    bcs       RdPEr
+                    bne       RdPEr
+                    endc
+                    ldx       8,s                 the path descriptor
+                    ldx       PD.BUF,x            get buffer pointer into X
+                    ldy       #$0100
+                    jsr       DW$Read,u           Y = the sum of what came
+                    ifdef     DWSYNC
+                    bcs       RdPCRC              the answer broke off: try again
+                    bne       RdPCRC
+                    else
+                    bcs       RdPEr
+                    bne       RdPEr
+                    endc
+                    ldb       ,s                  the server's status
+                    bne       RdPSt               an error: the data are not valid
+                    cmpy      1,s                 our sum against the server's
+                    bne       RdPCRC
+                    leas      3,s
+                    bra       ReadEx              (C = 0)
+RdPSt               cmpb      #E$CRC
+                    bne       RdPE2
+RdPCRC              ldu       10,s                get U from the frame
+                    dec       retries,u           decrement retries
+                    beq       RdPEr
+                    leas      3,s
+                    lda       #OP_REREAD          reread opcode
+                    lbra      Read2               and try getting the sector again
+RdPE2               leas      3,s
+                    bra       ReadEr2             B = the server's error
+RdPEr               leas      3,s
+                    bra       ReadEr1
+                    else
 * Get 256 bytes of sector data
                     ldx       5,s
                     ldx       PD.BUF,x            get buffer pointer into X
                     ldy       #$0100
                     jsr       DW$Read,u
+                    ifdef     DWSYNC
+                    bcs       RdRetry             a receive error: try again
+                    bne       RdNone              a time-out
+                    else
                     bcs       ReadEr1
                     bne       ReadEr1
+                    endc
                     pshs      y
                     leax      ,s
                     ldy       #$0002
@@ -242,8 +326,13 @@ Read2
                     ldy       #$0001
                     jsr       DW$Read,u
                     puls      d
+                    ifdef     DWSYNC
+                    bcs       RdRetry             the data came, the status byte did not:
+                    bne       RdRetry             try again
+                    else
                     bcs       ReadEr0             branch if we timed out
                     bne       ReadEr0
+                    endc
                     tfr       a,b                 transfer byte to B (in case of error)
                     tstb                          is it zero?
                     beq       ReadEx              if not, exit with error
@@ -255,6 +344,17 @@ Read2
 
                     lda       #OP_REREADEX        reread opcode
                     bra       Read2               and try getting sector again
+                    ifdef     DWSYNC
+* A time-out in the data: Y = the bytes that did not come (all of them: no server)
+RdNone              cmpy      #$0100
+                    beq       ReadEr1             nothing came: give up at once
+RdRetry             ldu       7,s                 get U from stack
+                    dec       retries,u           decrement retries
+                    beq       ReadEr1
+                    lda       #OP_REREADEX        reread opcode
+                    lbra      Read2               (dwio puts the server in step first)
+                    endc
+                    endc
 ReadEr0
 ReadEr1             ldb       #E$Read             read error
 ReadEr2             lda       9,s
@@ -319,19 +419,28 @@ Write15
                     leax      ,s
                     ldy       #$0001
                     jsr       DW$Read,u           read ack byte from server
+                    ifdef     DWSYNC
+                    bcs       WrRetry             no status byte: try again
+                    bne       WrRetry
+                    else
                     bcs       WritEx0
                     bne       WritEx0
+                    endc
                     puls      d
                     tsta
                     beq       WritEx              yep
                     tfr       a,b
                     cmpb      #E$CRC              checksum error?
                     bne       WritEx2
-                    ldu       7,s                 get U from stack
+WrAgain             ldu       7,s                 get U from stack
                     dec       retries,u           decrement retries
                     beq       WritEx1             exit with error if no more
                     lda       #OP_REWRIT          else resend
                     bra       Write15
+                    ifdef     DWSYNC
+WrRetry             puls      d
+                    bra       WrAgain
+                    endc
 WritEx0             puls      d
 WritEx1             ldb       #E$Write
 WritEx2             lda       9,s
@@ -372,6 +481,14 @@ SetStat             lda       #OP_SETSTA
 *
 GetStat
                     lda       #OP_GETSTA
+                    ifdef     DWCTL
+                    ldx       PD.RGS,y
+                    ldb       R$B,x
+                    cmpb      #SS.DWPar
+                    beq       DWPar
+                    cmpb      #SS.DWTime
+                    beq       DWTime
+                    endc
                     clrb                          clear Carry
                     pshs      cc                  and push CC on stack
                     leas      -3,s
@@ -390,6 +507,82 @@ GetStat
                     jsr       6,u
                     leas      3,s
                     puls      cc,pc
+
+                    ifdef     DWCTL
+* SS.DWPar (assembled with -DDWCTL=1; the transport module must have the entry at +12, as
+* dwio_8251.asm has): run-time parameters of the transport, not sent to the server.
+*   SetStat: R$Y = parameter (0 = baud rate register value, 1 = T1, 2 = T2 in units of
+*            10 ms), R$X = value
+*   GetStat: R$X = (baud clock settable) * 256 + register value, R$Y = T1 * 256 + T2 (ticks)
+* Entry: A = OP_SETSTA or OP_GETSTA, X = the caller's registers.
+DWPar
+                    ifgt      LEVEL-1
+                    ldu       <D.DWSubAddr
+                    else
+                    ldu       >D.DWSubAddr
+                    endc
+                    beq       DWNo
+                    cmpa      #OP_GETSTA
+                    beq       DWGet
+                    lda       R$Y+1,x
+                    ldb       R$X+1,x
+                    jmp       12,u                the answer (carry, B) is the transport's
+DWGet               pshs      x
+                    lda       #3
+                    jsr       12,u
+                    bcs       DWGe
+                    ldy       ,s
+                    std       R$Y,y
+                    stx       R$X,y
+                    clrb
+DWGe                leas      2,s
+                    rts
+DWNo                comb
+                    ldb       #E$NotRdy
+                    rts
+
+* SS.DWTime (GetStat): OP_TIME to the server, six bytes back: year - 1900, month, day, hour,
+* minute, second.  R$X = year * 256 + month, R$Y = day * 256 + hour, R$U = minute * 256 +
+* second (the packet F$STime wants, in order; command dwtime).
+* Entry: X = the caller's registers.
+DWTime              pshs      cc
+                    pshs      x
+                    leas      -6,s
+                    ifgt      LEVEL-1
+                    ldu       <D.DWSubAddr
+                    else
+                    ldu       >D.DWSubAddr
+                    endc
+                    beq       DWTimeNo
+                    lda       #OP_TIME
+                    sta       ,s
+                    leax      ,s
+                    ldy       #1
+                    orcc      #IntMasks
+                    jsr       DW$Write,u
+                    leax      ,s
+                    ldy       #6
+                    jsr       DW$Read,u
+                    bcs       DWTimeEr
+                    bne       DWTimeEr
+                    ldy       6,s
+                    ldd       ,s
+                    std       R$X,y
+                    ldd       2,s
+                    std       R$Y,y
+                    ldd       4,s
+                    std       R$U,y
+                    leas      8,s
+                    puls      cc,pc
+DWTimeNo            leas      8,s
+                    puls      cc
+                    bra       DWNo
+DWTimeEr            leas      8,s
+                    puls      cc
+                    comb
+                    ldb       #E$Read
+                    rts
+                    endc
 
 dwiosub             fcs       /dwio/
 

@@ -21,11 +21,7 @@ FDATLog             ldb       R$B,u     ; get logical Block #
 * Exits with B being logical block & X=logical address
 CmpLBlk             pshs      b         ; preserve logical block #
                     tfr       b,a       ; move log. block # to A
-                    lsla                ; multiply logical block by 32
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
-                    lsla                ; shift or rotate and update condition codes
+                    BLK.LSLA            ; multiply logical block by 32 (16 with 4KB blocks)
                     clrb                ; D=8k offset value
                   IFNE    H6309   ; begin conditional assembly for H6309
                     addr      d,x       ; X=logical address in 64k workspace

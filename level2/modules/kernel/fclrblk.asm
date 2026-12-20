@@ -15,18 +15,14 @@ FClrBlk             ldb       R$B,u     ; load B from R$B,u
                     ldd       R$U,u     ; load D from R$U,u
                     tstb                ; test B and update condition codes
                     bne       IllBlkErr ; branch if zero is clear to IllBlkErr
-                    bita      #$1F      ; test bits in A against #$1F
+                    bita      #DAT.BlOf ; test bits in A against the block offset mask
                     bne       IllBlkErr ; branch if zero is clear to IllBlkErr
                     ldx       <D.Proc   ; load X from <D.Proc
                     lda       P$SP,x    ; load A from P$SP,x
-                    anda      #$E0      ; mask A with #$E0
+                    anda      #DAT.BlMk ; mask A with the block number mask
                     suba      R$U,u     ; subtract R$U,u from A
                     bcs       MarkImageChanged ; branch if the block range is inside the process stack
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    BLK.LSRA            ; MSB / 32 (16 with 4KB blocks) = number of blocks
                     cmpa      R$B,u     ; compare A with R$B,u
                     bcs       IllBlkErr ; branch if carry is set to IllBlkErr
 MarkImageChanged
@@ -38,10 +34,7 @@ MarkImageChanged
                     sta       P$State,x ; store A at P$State,x
                   ENDC
                     lda       R$U,u     ; load A from R$U,u
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    IMG.LSRA            ; MSB / 16 (8 with 4KB blocks) = offset into the DAT image
                     leay      P$DATImg,x ; compute P$DATImg,x into Y
                     leay      a,y       ; compute a,y into Y
                     ldb       R$B,u     ; load B from R$B,u

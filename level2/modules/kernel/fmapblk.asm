@@ -40,11 +40,7 @@ loop@               stx       ,y++      ; save the block number to the buffer
                   ELSE
                     pshs      d         ; preserve the starting block number and the number of blocks
                   ENDC
-                    lsla                ; multiply the start block number by 2
-                    lsla                ; and by 2 again (total is 4)
-                    lsla                ; and by 2 again (total is 8)
-                    lsla                ; and by 2 again (total is 16)
-                    lsla                ; and by 2 again (total is 32)
+                    BLK.LSLA            ; multiply the start block number by 32 (16 with 4KB blocks)
                     clrb                ; clear the lower 8 bits
                     std       R$U,u     ; save the address of the first block
                   IFNE    H6309   ; begin conditional assembly for H6309

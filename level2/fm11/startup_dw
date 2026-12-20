@@ -1,0 +1,14 @@
+* The DriveWire time at boot (recipes/fm11/l2_2hd_dw).
+* The clock runs only after the time has been set once, and DriveWire waits on it: set a time
+* from before 2000 first; ensuretm asks for the time when dwtime did not set it (no server).
+echo * Welcome to NitrOS-9 Level 2 *
+fminfo -w
+echo *  DriveWire: /x0 /x1         *
+link shell
+load utilpak1
+setime 1986/01/01 00:00:00
+-x
+dwtime -q
+x
+ensuretm </term
+date -t

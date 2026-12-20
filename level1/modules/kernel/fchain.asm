@@ -197,13 +197,13 @@ FChainNewDescriptor ldu       2,s       ; get new descriptor pointer
                     ldu       <P$PModul,x ; load U from <P$PModul,x
                     os9       F$UnLink  ; unlink from the primary module
                     ldb       P$PagCnt,x ; grab the page count
-                    addb      #$1F      ; round up to the nearest block
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; shift or rotate and update condition codes
-                    lsrb                ; get number of blocks used
-                    lda       #$08      ; load A from #$08
+                    addb      #DAT.BlOf ; round up to the nearest block
+                    BLK.LSRB            ; get number of blocks used
+                  IFNE    fm7av
+                    lda       #DAT.BlCt-ROMCount ; the user part of the address space
+                  ELSE
+                    lda       #DAT.BlCt ; load A with the number of blocks in the address space
+                  ENDC
                   IFNE    H6309   ; begin conditional assembly for H6309
                     subr      b,a       A=number of blocks unused
                   ELSE

@@ -214,20 +214,12 @@ FSrqmemPgMrkrStrtn  lda       ,-y       ; get the page marker (starting at the e
                     bne       FSrqmemJoin ; branch if we still more pages needed to see if we can get more
                     sty       ,s        ; here, we've found all of the free contiguous pages, so save the pointer
                     lda       1,s       ; get the LSB of the pointer
-                    lsra                ; A = A / 2
-                    lsra                ; A = A / 4
-                    lsra                ; A = A / 8
-                    lsra                ; A = A / 16
-                    lsra                ; A = A / 32 to obtain the starting 8KB block number
+                    BLK.LSRA            ; A = A / 32 (/ 16 with 4KB blocks) to obtain the starting block number
                     ldb       1,s       ; get the LSB of the pointer
-                    andb      #%00011111 ; keep the offset within the 8KB block
+                    andb      #DAT.BlOf ; keep the offset within the block
                     addb      R$A,u     ; add the number of pages requested
-                    addb      #$1F      ; round up to the nearest 8KB block
-                    lsrb                ; B = B / 2
-                    lsrb                ; B = B / 4
-                    lsrb                ; B = B / 8
-                    lsrb                ; B = B / 16
-                    lsrb                ; divide by 32 to obtain the ending 8KB block number
+                    addb      #DAT.BlOf ; round up to the nearest block
+                    BLK.LSRB            ; divide by 32 (16) to obtain the ending block number
                     ldx       <D.SysPrc ; get the pointer to the system process descriptor
 **************************
 * The following code addresses a bug where the call into F$AllImg could fail if the number of blocks
@@ -309,10 +301,7 @@ FSrqmemBlockImage   ldd       ,x        ; get the block image
                     bne       FSrqmemDATBlock ; no, move to the next block
                     tfr       x,d       ; else transfer the pointer to D
                     subd      <D.SysDAT ; set D to the offset in the system DAT image
-                    lslb                ; B = B * 2
-                    lslb                ; B = B * 4
-                    lslb                ; B = B * 8
-                    lslb                ; B = B * 16
+                    IMG.LSLB            ; B = B * 16 (* 8 with 4KB blocks): DAT image offset -> first page of the block
                     ldu       <D.SysMem ; get the pointer to the system map
                   IFNE    H6309   ; begin conditional assembly for H6309
                     addr      d,u       ; point to the offset in the system free memory map
@@ -321,7 +310,7 @@ FSrqmemBlockImage   ldd       ,x        ; get the block image
 FSrqmemEthrThsPgs   ldd       ,u++      ; are either of these 2 pages allocated?
                   ELSE
                     leau      d,u       ; point to the offset in the system free memory map
-                    ldb       #32       ; set the counter
+                    ldb       #DAT.BlSz/256 ; set the counter (pages per block)
 FSrqmemEthrThsPgs   lda       ,u+       ; are either of these 2 pages allocated?
                   ENDC
                     bne       FSrqmemDATBlock ; yes, we can't free this block, so skip to next one
@@ -408,11 +397,34 @@ FSrqmemSystmObjct   lda       #Systm+Objct ; load A from #Systm+Objct
 
 not.ext             ldd       <D.BtSz   ; load D from <D.BtSz
                     bsr       I.VBlock  ; internal verify block routine
+                  IFNE    fm7av
+* FM77AV: the blocks of the boot file are not the lowest physical blocks, so
+* mark every block of the system DAT image as plain RAM in use (this also
+* clears the "module in block" flag set by F$VModul: boot modules stay)
+                    pshs      u         ; save the register stack pointer
+                    ldx       <D.SysDAT ; get system DAT pointer
+                    ldb       #DAT.BlCt ; number of slots
+fm7bt@              pshs      b         ; save the slot count
+                    ldd       ,x++      ; get the block of the slot
+                    cmpd      #DAT.Free ; is the slot free?
+                    beq       fm7nx@    ; yes, nothing to mark
+                    ldu       <D.BlkMap ; point to the memory block map
+                    leau      d,u       ; point to the entry of the block
+                    lda       #RAMinUse ; get the "RAM in use" flag
+                    sta       ,u        ; mark the block
+fm7nx@              puls      b         ; get the slot count back
+                    decb                ; done?
+                    bne       fm7bt@    ; no, next slot
+                    puls      u         ; restore the register stack pointer
+                    clrb                ; no error
+                    rts                 ; return to the kernel
+                  ELSE
                     ldx       <D.SysDAT ; get system DAT pointer
                     ldb       $0D,x     ; get highest allocated block number
                     incb                ; allocate block 0, too
                     ldx       <D.BlkMap ; point to the memory block map
                     lbra      KrnRAMUseFlag ; and go mark the blocks as used.
+                  ENDC
                   ENDC
 
 ;;; F$VBlock
@@ -432,13 +444,10 @@ FVBlock             ldd       R$D,u     ; get the size of the block to verify
                     ldx       R$X,u     ; get the start address to verify
 I.VBlock            leau      d,x       ; point to the end of the block
                     tfr       x,d       ; transfer the start of the block to D
-                    anda      #%11100000 ; mask out all but the block number bits
+                    anda      #DAT.BlMk ; mask out all but the block number bits
                     clrb                ; D is now the block number
                     pshs      d,u       ; save the starting block and the ending block
-                    lsra                ; A = A / 2
-                    lsra                ; A = A / 4
-                    lsra                ; A = A / 8
-                    lsra                ; A = A / 16: the logical block * 2
+                    IMG.LSRA            ; A = A / 16 (/ 8 with 4KB blocks): the logical block * 2
                     ldy       <D.SysDAT ; get the pointer to the system DAT image
                     leay      a,y       ; point Y to the offset into the block
 FSrqmemModIDSgntr   ldd       M$ID,x    ; get the module ID signature

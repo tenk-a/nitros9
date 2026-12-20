@@ -166,6 +166,7 @@ __start             pshs      x
                     clr       connected,u
                     clr       netdatardy,u
                     clr       keydatardy,u
+                    clr       state,u
 
 * setup signal intercept
                     leax      sigint,pcr
@@ -211,6 +212,13 @@ skipspc             lda       ,x+
                     beq       skipspc
 * if here, we have a second parameter... probably port number
                     leay      -1,x
+* nil terminate the port number (net.as sends the string up to its NUL)
+portend             lda       ,x+
+                    cmpa      #C$SPAC
+                    beq       portnil
+                    cmpa      #C$CR
+                    bne       portend
+portnil             clr       -1,x
                     bra       parsedone
 defaultport         leay      defportstr,pcr
 parsedone           puls      x
@@ -289,7 +297,7 @@ GetNetData          puls      cc
                     ldb       #SS.Ready
                     os9       I$GetStt
                     lbcc      serinc              read and print the byte
-                    bra       rloop
+                    lbra      serincex            nothing there: arm the signal again
 
 * telnet command interface
 cmdint

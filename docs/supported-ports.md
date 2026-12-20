@@ -15,6 +15,12 @@ The maintained source tree currently includes these ports:
 | Corsham 6809 SS-50 | Level 1 | 6809 |
 | Wildbits 6809 | Levels 1 and 2 | 6809 |
 | Pico-Thing | Levels 1 and 2 | 6809 and 6309 |
+| Fujitsu FM-7, FM-77, FM77AV (experimental, emulator-tested only) | Level 1 | 6809 |
+| Fujitsu FM77AV, FM77AV40/EX/SX (experimental, emulator-tested only) | Level 2 | 6809 |
+| Fujitsu FM-11 (experimental, emulator-tested only) | Levels 1 and 2 | 6809 |
+| Hitachi MB-S1, plain S1 (experimental, emulator-tested only) | Level 1 | 6809 |
+| Hitachi BML3 (BASIC Master Level 3 Mark 5; experimental, emulator-tested only) | Level 1 | 6809 |
+| Hitachi MB-S1 with the OS-9 expansion card and expansion RAM (experimental, emulator-tested only) | Level 2 | 6809 |
 
 The recipe directories are the authoritative list of routinely buildable
 products and currently cover a subset of these ports. Some platform source

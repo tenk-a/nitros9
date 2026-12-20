@@ -203,7 +203,23 @@ InstStr             equ       *
                   IFNE    immunity
                     fcc       "Color Computer 2 + i-MMU-nity"
                   ELSE
+                  IFNE    fm7
+                    fcc       "Fujitsu FM-7 family"
+                  ELSE
+                  IFNE    fm11
+                    fcc       "Fujitsu FM-11"
+                  ELSE
+                  IFNE    mbs1
+                  IFNE    mark5
+                    fcc       "Hitachi BML3"
+                  ELSE
+                    fcc       "Hitachi MB-S1"
+                  ENDC            match IFNE mark5
+                  ELSE
                     fcc       "Unknown Machine"
+                  ENDC            match IFNE mbs1
+                  ENDC            match IFNE fm11
+                  ENDC            match IFNE fm7
                   ENDC            match IFNE immunity
                   ENDC            match IFNE picothing
                   ENDC            match IFNE wildbits

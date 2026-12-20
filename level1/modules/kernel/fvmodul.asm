@@ -336,12 +336,8 @@ FVmodulDmodend      cmpx      <D.ModEnd ; compare X with <D.ModEnd
 FVmodulTarget3      puls      u         ; restore u from the stack
                     ldx       <D.BlkMap ; get ptr to block map
                     ldd       MD$MBSiz,u ; get size of module
-                    addd      #$1FFF    ; round up to nearest 8K block
-                    lsra                ; divide by 32
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    addd      #DAT.BlSz-1 ; round up to nearest block
+                    BLK.LSRA            ; divide by 32 (16 with 4KB blocks)
                     ldy       MD$MPDAT,u ; load Y from MD$MPDAT,u
 
                   IFNE    H6309   ; begin conditional assembly for H6309
@@ -409,12 +405,8 @@ FVmodulTarget8      pshs      x,y,u     ; save x,y,u on the stack
                     ldd       #M$Size   ; offset to module size
                     lbsr      FLdTarget ; go get module size
                     addd      ,s        ; add to value
-                    addd      #$1FFF    ; calc MMU block #
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
-                    lsra                ; shift or rotate and update condition codes
+                    addd      #DAT.BlSz-1 ; calc MMU block #
+                    BLK.LSRA            ; divide by 32 (16 with 4KB blocks)
                     tfr       a,b       ; move block # to B
                     pshs      b         ; save it as well
                     comb                ; one byte shorter than incb;lslb;negb
@@ -423,7 +415,7 @@ FVmodulTarget8      pshs      x,y,u     ; save x,y,u on the stack
                     bsr       FVmodulEndModDir ; call local routine FVmodulEndModDir
                     bcc       FVmodulTarget9 ; branch if carry is clear to FVmodulTarget9
                     os9       F$GCMDir  ; get rid of empty slots in module directory
-                  IFNE    H6309   ; begin conditional assembly for H6309
+                  IFNE    H6309*(1-TFR0BUG) ; begin conditional assembly for H6309 (TFR0BUG: see fm11.d)
                     tfr       0,u       ; transfer register value 0,u
                   ELSE
                     ldu       #$0000    ; load U from #$0000

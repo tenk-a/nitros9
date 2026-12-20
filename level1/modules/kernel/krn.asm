@@ -320,9 +320,22 @@ copy@               ldd       ,y++      ; get vector bytes
 *]]] CORSHAM port
                   ELSE
 *[[[ NOT(ATARI LIBER809 port | CORSHAM port)
+                  IFNE    mark5   ; begin conditional assembly for mark5
+*[[[ MB-S1 L3 mode port
+* The text VRAM is RAM at $0C00-$13CF (the driver moves the CRTC start address there, as
+* $0400-$04FF belong to the system): $0000-$04FF and $0C00-$13FF are reserved.
+                    ldb       #%11111000 ; load B from #%11111000
+                    stb       ,x        ; mark $0000-$04FF as allocated
+                    ldb       #%00001111 ; load B from #%00001111
+                    stb       1,x       ; mark $0C00-$0FFF as allocated
+                    ldb       #%11110000 ; load B from #%11110000
+                    stb       2,x       ; mark $1000-$13FF as allocated
+*]]] MB-S1 L3 mode port
+                  ELSE
 * All other ports need $0000-$04FF reserved.
                     ldb       #%11111000 ; load B from #%11111000
                     stb       ,x        ; mark $0000-$04FF as allocated
+                  ENDC
 *]]] NOT(ATARI LIBER809 port | CORSHAM port)
                   ENDC
                   ENDC
