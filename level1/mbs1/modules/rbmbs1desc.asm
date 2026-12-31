@@ -15,7 +15,7 @@
 * is the boot cylinder), 2 sides, 16 sectors of 256 bytes per track
 * (track 0 as well), 1248 sectors in all.  Interleave 3: a PIO read
 * misses the next sector with interleave 1 (a lost revolution, 0.2 s, per
-* sector); fm7.mak gives d77img the same value (--interleave) so a D77
+* sector); fm7.mak gives dskcnv the same value (-I) so a D77
 * has the physical order that SS.WTrk writes.  The cluster
 * size of the volume (DD.BIT) is set by the format command; SAS is the
 * minimum segment allocation size used when a file grows.

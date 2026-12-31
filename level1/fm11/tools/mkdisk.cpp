@@ -1,6 +1,6 @@
 // mkdisk - build a raw FM-11 disk image, 2D or 2HD.
 //
-//   mkdisk OUT IPL.BIN KERNEL.BIN --fs FS.DSK [--hd | --hdd] [--l2]
+//   mkdisk OUT IPL.BIN KERNEL.BIN --fs FS.DSK [--hd | --hdd[=TYPE]] [--l2]
 //
 // 2D  (327,680 bytes: 40 cylinders x 2 sides x 16 sectors x 256 bytes):
 //     cylinder 0 is the boot cylinder: sectors 0-1 hold the IPL (the boot ROM
@@ -10,7 +10,8 @@
 //     128 bytes, the IPL in the first 512 bytes), cylinder 0 side 1 (26 sectors
 //     of 256 bytes) holds the kernel image, the RBF file system (76 cylinders
 //     = 3952 sectors of 256 bytes) starts at cylinder 1.
-// --hdd: a hard disk image (M2233B, 315 x 4 x 32 sectors of 256 bytes = 10,321,920 bytes): the IPL
+// --hdd: a hard disk image of the size of TYPE, M2230B to M2243B (M2233B when not given,
+//     315 x 4 x 32 sectors of 256 bytes = 10,321,920 bytes): the IPL
 //     (ipl_hd.asm) in sectors 0-1, the sectors 2-31 unused, the RBF file system from sector 32.
 //     The kernel image is the file OS9Kernel of the root directory of FS (in one segment, same
 //     size as the kernel argument); mkdisk writes its LSN and its size in sectors into LSN0, behind
@@ -37,11 +38,16 @@ static const size_t SEC = 256;
 static const size_t MAXKERN = 20;  // $E800-$FBFF
 static const size_t MAXKERN2 = 28; // Level 2: $E000-$FBFF
 static const size_t MAXKERN2HD = 26; // Level 2 on a 2HD: one track
-static const size_t HDDSECT = 315 * 4 * 32; // the hard disk image: M2233B, 40320 sectors
+
+// the hard disks: cylinders, heads (32 sectors of 256 bytes)
+static const struct { const char *name; size_t cyls, heads; } HDTYPES[] = {
+    {"M2231B", 157, 4}, {"M2230B", 315, 2}, {"M2232B", 157, 6}, {"M2233B", 315, 4}, {"M2234B", 315, 6},
+    {"M2235B", 315, 8}, {"M2241B", 747, 4}, {"M2242B", 747, 7}, {"M2243B", 747, 11},
+};
 
 static std::string prog = "mkdisk";
 
-static const char *USAGE = "[-h] --fs FS [--hd | --hdd] [--l2] out ipl kernel";
+static const char *USAGE = "[-h] --fs FS [--hd | --hdd[=TYPE]] [--l2] out ipl kernel";
 
 [[noreturn]] static void usage_error(const std::string &msg) {
     std::fprintf(stderr, "usage: %s %s\n%s: error: %s\n", prog.c_str(), USAGE, prog.c_str(), msg.c_str());
@@ -110,6 +116,7 @@ int main(int argc, char **argv) {
     std::vector<std::string> pos;
     std::vector<std::string> extra;
     std::string fs;
+    std::string hdtype = "M2233B";
     bool have_fs = false, hd = false, hdd = false, l2 = false, only_pos = false;
     const char *longs[] = {"--help", "--fs", "--hd", "--hdd", "--l2"};
     for (int i = 1; i < argc; i++) {
@@ -140,12 +147,13 @@ int main(int argc, char **argv) {
             name = m[0];
             if (name == "--help") {
                 std::printf("usage: %s %s\n\npositional arguments:\n  out\n  ipl\n  kernel\n\noptions:\n"
-                            "  -h, --help  show this help message and exit\n  --fs FS\n  --hd\n  --hdd\n  --l2\n",
+                            "  -h, --help  show this help message and exit\n  --fs FS\n  --hd\n  --hdd[=TYPE]  M2230B to M2243B (M2233B)\n  --l2\n",
                             prog.c_str(), USAGE);
                 return 0;
             }
             if (name == "--hd" || name == "--hdd" || name == "--l2") {
-                if (has_val) usage_error("argument " + name + ": ignored explicit argument '" + val + "'");
+                if (has_val && name == "--hdd") hdtype = val;
+                else if (has_val) usage_error("argument " + name + ": ignored explicit argument '" + val + "'");
                 (name == "--hd" ? hd : name == "--hdd" ? hdd : l2) = true;
             } else {
                 if (!has_val) {
@@ -186,9 +194,12 @@ int main(int argc, char **argv) {
     Bytes img;
     size_t fs_at;
     if (hdd) {
-        // hard disk (M2233B size): the IPL in sectors 0-1, the RBF volume from sector 32; the kernel is the
+        // hard disk: the IPL in sectors 0-1, the RBF volume from sector 32; the kernel is the
         // file OS9Kernel of the volume, its place goes into LSN0 (DD.OPT+32: LSN, DD.OPT+35: sectors)
-        size_t total = HDDSECT * SEC;
+        size_t total = 0;
+        for (const auto &t : HDTYPES)
+            if (hdtype == t.name) total = t.cyls * t.heads * 32 * SEC;
+        if (!total) usage_error("argument --hdd: unknown type '" + hdtype + "'");
         if (fsd.size() + 32 * SEC > total) die("file system image too large");
         size_t klsn, ksize;
         bool one;

@@ -12,7 +12,7 @@ make -C $NITROS9DIR/recipes/fm7/floppy   # -> l1_fm7.d77 (and l1_fm7.2d, fs.dsk)
 ```
 
 Needs lwtools (lwasm, lwlink, lwar), ToolShed (`os9`), make and a C++ compiler.
-The D77 is made by `d77img` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
+The D77 is made by `dskcnv` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
 (default: the tree that holds this one as `09/NitrOS9`).
 
 ## Emulator

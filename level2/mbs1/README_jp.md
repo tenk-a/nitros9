@@ -16,7 +16,7 @@
     export NITROS9DIR=$HOME/nitros9          # your checkout
     cd recipes/mbs1/l2_2d && make            # l2_mbs1.2d (raw), l2_mbs1.d88
 
-D88 は fm-7-11-misc のツリーの `d77img` で作る:
+D88 は fm-7-11-misc のツリーの `dskcnv` で作る:
 `RETROROOT=<そのツリー>` (既定: これを `09/NitrOS9` として持つツリー)。
 
 ## 動かす

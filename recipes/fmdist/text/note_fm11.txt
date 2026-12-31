@@ -1,5 +1,5 @@
-Hard disk: M2233B (10,321,920 bytes) as /W0 and /W1.  To
-make it a boot disk (its contents are lost):
+Hard disks: M2230B (5MB) to M2243B (67MB), /W0 to /W3.  To
+make /W0 a boot disk (its contents are lost):
   format /w0 l      (y y, then n: no physical verify)
   /dd/HD/install
 Then set the DIP switch to boot from the hard disk.

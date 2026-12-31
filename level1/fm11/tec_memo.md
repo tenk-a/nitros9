@@ -53,6 +53,12 @@ illegal instruction):
   with the head recalibrated and stepped one cylinder in before each try, so
   that the seek comes back from the inner side. Not ready ends after 4 tries,
   write protect at once.
+* 2HD disks: `rbfm11h` takes the first track in 26 x 128 bytes (FM, as the boot
+  disks and the images made here have it) or in 26 x 256 bytes (MFM), and with
+  the latter an RBF volume that starts at cylinder 1 or at cylinder 0. It looks
+  each time RBF reads LSN 0 (every open), so disks can be changed: sector 1 of
+  cylinder 1 first, then that of cylinder 0 (26 sectors a track in DD.TKS and
+  DD.SPT, DD.TOT not over the disk). The boot disks have the 128 byte track.
 * `format` works on the floppies, also on a blank disk: `format /d1` (2D),
   `format /h1` (2HD). `rbfm11` / `rbfm11h` build the whole track
   (System 34 MFM, 256 byte sectors) in memory taken for the time of each
@@ -69,14 +75,16 @@ illegal instruction):
   a real FM-11 needs both, Fm11.exe shows neither fault
   (no byte clock, no density).
 * `modules/rbfm11d.asm`, `rbfm11ddesc.asm`:
-  the hard disk (MDC `$FDC0-$FDC3`, DMA channel 2), devices `/W0` `/W1`.
+  the hard disk (MDC `$FDC0-$FDC3`, DMA channel 2), devices `/W0`-`/W3`.
   Binary sector addresses; the RBF volume starts at sector 32 of the disk
   (the first track is the boot area). Made on the host:
-  blank 10,321,920 byte image
-  (the M2233B size, which Fm11.exe takes as that type) = 32 zero sectors +
-  `os9 format -l40288` volume (Fm11.exe: registry `HDD0` = the image).
+  a blank image of the size of one of the types M2230B to M2243B
+  (M2233B: 10,321,920 bytes; Fm11.exe takes the type from the size) =
+  32 zero sectors + an `os9 format -l<sectors>` volume
+  (M2233B: 40288; Fm11.exe: registry `HDD0` = the image).
   `format /w0 l` also makes the volume on a blank image
-  (the driver answers SS.DSize = 40288 sectors and takes SS.WTrk as a no-op;
+  (the driver answers SS.DSize with the size of the type that the MDC tells,
+  command `$14`, and takes SS.WTrk as a no-op;
   the descriptor has TYPH.DSQ). Answer the prompts with single `y` keys
   (no Return: `format` reads one character) and `n` to "Physical Verify".
   Level 2: a buffer across a 4KB page goes through a window in the static
@@ -85,9 +93,14 @@ illegal instruction):
   `recipes/fm11/l2_hdd` (Level 2) make `l1_fm11.img` / `l2_fm11.img`
   (`make HDD=1`): sectors 0-1 `boot/ipl_hd.asm`
   (the boot ROM loads them to `$0400` when the DIP switch allows the hard disk:
-  Fm11.exe DipSW bit 7 = 0, `$7F` = hard disk only; `$FFEA` = `$80`),
+  Fm11.exe DipSW bit 7 = 0, `$7F` = hard disk only,
+  bits 1-0 the drive: 11 = 0, 10 = 1, 01 = 2, 00 = 3;
+  `$FFEA` = `$80` + the drive),
   the RBF volume from sector 32, `modules/boot_fm11d.asm` for OS9Boot.
-  `/DD` is then `/W0`. Only the sectors 0-1 are outside the volume
+  The IPL and Boot read the drive in `$FFEA`, and Init of `rbfm11d` puts it into
+  the descriptor `/DD` (IT.DRV, `DrvBoot` before):
+  `/DD` is the drive booted from.
+  Only the sectors 0-1 are outside the volume
   (the ROM runs the sector 0, so it cannot be the LSN0;
   the sectors 2-31 are unused, the disk has no special format there).
   The kernel image is the normal file `/OS9Kernel`
@@ -96,10 +109,11 @@ illegal instruction):
   (3 bytes) and its size in sectors from DD.OPT+35
   (`DD.KRN`, `DD.KSZ` in `defs/fm11.d`), and loads it with ONE MDC read
   through DMA.
-  `tools/mkdisk --hdd` builds the image (M2233B size, 10,321,920 bytes):
+  `tools/mkdisk --hdd=TYPE` builds the image
+  (`make HDTYPE=M2243B`; M2233B, 10,321,920 bytes, when not given):
   it finds `OS9Kernel` in the root directory of the file system image
   (the recipe copies it there) and writes the two fields.
-  Attach it as `HDD0`.
+  Attach it as `HDD0` (or `HDD1`-`HDD3`).
   `cobbler` / `os9gen` are not done for the hard disk
   (the IPL is outside the LSN space,
   and `Bt.Track` is not defined for the FM-11).

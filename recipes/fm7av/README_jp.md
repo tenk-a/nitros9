@@ -34,7 +34,7 @@ export NITROS9DIR=$HOME/nitros9
 make -C $NITROS9DIR/recipes/fm7av/l2_2d     # make -j は使わない
 ```
 
-D77 は fm-7-11-misc のツリーの `d77img` で作る:
+D77 は fm-7-11-misc のツリーの `dskcnv` で作る:
 `RETROROOT=<そのツリー>` (既定: これを `09/NitrOS9` として持つツリー)。
 
 ## 配布ディスク

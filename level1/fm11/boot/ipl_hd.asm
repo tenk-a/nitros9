@@ -6,13 +6,18 @@
 * ------------------------------------------------------------------
 *   1      2026/10/27  NitrOS-9 FM-11 port
 * Created, from ipl.asm (the floppy IPL).
+*   2      2026/12/26  NitrOS-9 FM-11 port
+* Reads the drive booted from, not always the drive 0.
+*   3      2026/12/31  NitrOS-9 FM-11 port
+* 24 bit sector numbers for the kernel file (disks larger than 16MB).
 *
 * The boot ROM (DIP switch bit 7 = 0: boot from the hard disk) reads the
-* first 512 bytes of the disk to $0400 and jumps there.  This code is
-* position independent and at most 512 bytes.  It switches the boot ROM off
+* first 512 bytes of the disk to $0400 and jumps there ($FFEA = $80 + the
+* drive, chosen by the DIP switches b1-0).  This code is position independent
+* and at most 512 bytes.  It switches the boot ROM off
 * ($FD93 bit 0), clears the DMA mode registers, reads the identification sector
 * of the RBF volume (LSN0 = the sector 32) and takes from it where the kernel
-* file /OS9Kernel is: its LSN at DD.OPT+32 (3 bytes, the low 16 bits are used)
+* file /OS9Kernel is: its LSN at DD.OPT+32 (3 bytes)
 * and its size in sectors at DD.OPT+35.  Then it reads the kernel image to
 * LoadAdr with ONE read command of the MDC through its DMA channel 2 (see
 * rbfm11d.asm for the controller) and jumps to the entry point of the first
@@ -84,10 +89,17 @@ vloop               lda       ,x+
                     endc
                     leax      msgIPL,pcr
                     lbsr      put
-* binary sector addresses for drive 0
+* binary sector addresses for the boot drive
                     clr       >Dma2Mod
+                    lda       >BootKind
+                    lsra                          carry = the unit of the pair
+                    rol       unit,pcr
+                    anda      #1                  the unit pair
+                    ora       #$20                DMA channel 2
+                    sta       sel,pcr
                     leax      par,pcr
                     lda       #$70
+                    ora       unit,pcr
                     sta       ,x
                     clr       1,x
                     lda       #$11
@@ -104,9 +116,15 @@ vloop               lda       ,x+
                     beq       fail                no kernel file recorded
                     cmpa      #KMax
                     bhi       fail
-                    ldy       DDKrn+1,x           the low 16 bits of its LSN
-                    leay      Vol0,y
-                    tfr       y,x
+                    pshs      a
+                    lda       DDKrn,x             its LSN + Vol0: bits 23-16
+                    ldx       DDKrn+1,x           and 15-0
+                    leax      Vol0,x
+                    cmpx      #Vol0
+                    bhs       go1
+                    inca
+go1                 sta       sechi,pcr
+                    puls      a
                     bsr       rd                  the kernel image to LoadAdr
                     bcs       fail
                     leax      msgGo,pcr
@@ -131,7 +149,7 @@ fail                leax      msgErr,pcr
                     lbsr      put
 here                bra       here
 
-* rd - read A sectors from the sector X to LoadAdr with one command, DMA channel 2
+* rd - read A sectors from the sector sechi:X to LoadAdr with one command, DMA channel 2
 *   Exit: carry set on an error
 rd                  pshs      d,x
                     clr       >Dma2Bank
@@ -144,10 +162,12 @@ rd                  pshs      d,x
                     lda       #4
                     sta       >Dma2Mod            the command transfers by DMA
                     leax      par,pcr
-                    clr       ,x
+                    lda       unit,pcr
+                    sta       ,x
                     clr       1,x
                     clr       2,x
-                    clr       3,x
+                    lda       sechi,pcr
+                    sta       3,x
                     ldd       2,s
                     std       4,x                 the sector
                     lda       ,s
@@ -170,7 +190,7 @@ rd7                 clr       >Dma2Mod
 mdc                 pshs      d,x
                     lda       #$08
                     sta       >MdcSel             abort what may be going on
-                    lda       #$20                unit 0, DMA channel 2
+                    lda       sel,pcr             unit pair, DMA channel 2
                     sta       >MdcSel
                     lda       ,s
                     sta       >MdcCmd
@@ -283,6 +303,9 @@ vect                fdb       $0100               SWI3
                     fdb       $0109               NMI
                     endc
 
+sechi               fcb       0                   bits 23-16 of the sector for rd
+unit                fcb       0                   boot drive: unit of the pair
+sel                 fcb       $20                 and MdcSel: pair, DMA channel 2
 par                 rmb       8                   parameter bytes
 res                 rmb       10                  result bytes
 

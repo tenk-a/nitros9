@@ -1,5 +1,5 @@
 # Distribution disk ni11hd (recipes/fmdist): Level 2, FM-11, a hard disk image (M2233B) that
-# boots with /DD = /W0; the contents of ni11mix
+# boots; the contents of ni11mix and DEFS; also the DriveWire host image (/X0) of the FM-11
 override HD = 0
 override HDD = 1
 DIST = ni11hd

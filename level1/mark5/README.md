@@ -16,7 +16,7 @@ uses.
     export NITROS9DIR=$HOME/nitros9          # your checkout
     cd recipes/mark5/floppy2d && make        # l1_mark5.2d (raw), l1_mark5.d88
 
-The D88 is made by `d77img` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
+The D88 is made by `dskcnv` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
 (default: the tree that holds this one as `09/NitrOS9`). In EmuB-S1 use the
 system mode of the L3 (`SystemMode = 0x0`), the 2D drives (`FddType = 2`) and
 a ROM folder with `L3BAS.ROM`. The first line typed at the `Time ?` prompt

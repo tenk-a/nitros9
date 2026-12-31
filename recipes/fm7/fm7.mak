@@ -21,11 +21,11 @@ INTERLEAVE ?= 3
 STARTUP ?= $(NITROS9DIR)/level1/$(PORT)/startup
 
 FM7TOOLS = $(L1PD)/tools
-# RETROROOT: the fm-7-11-misc tree (d77img, kkfep); the default is the tree that holds
+# RETROROOT: the fm-7-11-misc tree (dskcnv, kkfep); the default is the tree that holds
 # this one as 09/NitrOS9.  local/port.mak (optional) can set the defaults.
 -include $(NITROS9DIR)/local/port.mak
 RETROROOT ?= $(abspath $(NITROS9DIR)/../..)
-D77IMG ?= $(RETROROOT)/tools/d77img/bin/d77img
+DSKCNV ?= $(RETROROOT)/tools/dskcnv/bin/dskcnv
 IPLSRC = $(L1PD)/boot/ipl.asm
 
 AFLAGS += -I.
@@ -92,14 +92,14 @@ $(FSIMAGE): bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP)
 $(FM7TOOLS)/mkdisk: $(FM7TOOLS)/mkdisk.cpp
 	$(MAKE) -C $(FM7TOOLS) mkdisk
 
-$(D77IMG): $(RETROROOT)/tools/d77img/src/d77img.c
-	$(MAKE) -C $(RETROROOT)/tools/d77img/bld
+$(DSKCNV): $(wildcard $(RETROROOT)/tools/dskcnv/src/*.cpp)
+	$(MAKE) -C $(RETROROOT)/tools/dskcnv/src
 
 $(RAW2D): ipl.bin kernelfile $(FSIMAGE) $(FM7TOOLS)/mkdisk
 	$(FM7TOOLS)/mkdisk $@ ipl.bin $(KERNELFILE) --fs $(FSIMAGE)
 
-$(DSKIMAGE): $(RAW2D) $(D77IMG)
-	$(D77IMG) to-d77 $< $@ --name NITROS9 --interleave $(INTERLEAVE)
+$(DSKIMAGE): $(RAW2D) $(DSKCNV)
+	$(DSKCNV) conv -q -nNITROS9 -I$(INTERLEAVE) $< $@
 
 # the console with kanji (KANJI=1)
 $(MODDIR)/scfm7k1: scfm7.asm $(L1PMD)/kjfm7.asm | $(MODDIR)

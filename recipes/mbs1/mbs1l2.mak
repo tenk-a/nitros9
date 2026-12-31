@@ -12,7 +12,7 @@
 #                 Clock Clock2 ...
 #
 # The Level 1 MB-S1 sources (level1/mbs1) are found through vpath (PORT=mbs1).  The
-# result is a raw image (.2d) and, when d77img exists, a D88 (.d88).  The machine
+# result is a raw image (.2d) and, when dskcnv exists, a D88 (.d88).  The machine
 # runs with the replacement ROM S1BAS2.ROM and needs the OS-9 card
 # and expansion RAM (EmuB-S1: IoPort bit 8, ExtendedRamSize >= 1).
 
@@ -45,11 +45,11 @@ DSKIMAGE ?= l$(LEVEL)_$(RECIPE).$(DSKEXT)
 D88IMAGE = $(DSKIMAGE:.$(DSKEXT)=.d88)
 FSIMAGE = fs.dsk
 STARTUP ?= $(L2PD)/startup
-# the raw image to D88: d77img of the fm-7-11-misc tree RETROROOT (default: the tree that
+# the raw image to D88: dskcnv of the fm-7-11-misc tree RETROROOT (default: the tree that
 # holds this one as 09/NitrOS9).  local/port.mak (optional) can set the defaults.
 -include $(NITROS9DIR)/local/port.mak
 RETROROOT ?= $(abspath $(NITROS9DIR)/../..)
-D77 ?= $(RETROROOT)/cmds/d77img
+D77 ?= $(RETROROOT)/cmds/dskcnv
 MAXKERN = 30
 
 # CPU=6309 is not supported yet
@@ -162,7 +162,7 @@ $(DSKIMAGE): ipl.bin kernelfile $(FSIMAGE)
 	echo "$@: $$n kernel track sectors"
 
 $(D88IMAGE): $(DSKIMAGE)
-	$(D77) to-d77 $< $@ --name NITROS9L2-MBS1
+	$(D77) conv -q -nNITROS9L2-MBS1 $< $@
 
 # Merged command packs
 $(MODDIR)/shell: $(addprefix $(MODDIR)/,$(SHELLMODS)) | $(MODDIR)

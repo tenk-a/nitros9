@@ -37,7 +37,7 @@ export NITROS9DIR=$HOME/nitros9
 make -C $NITROS9DIR/recipes/fm7av/l2_2d     # do not use make -j
 ```
 
-The D77 is made by `d77img` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
+The D77 is made by `dskcnv` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
 (default: the tree that holds this one as `09/NitrOS9`).
 
 ## Distribution disks

@@ -8,6 +8,10 @@
 * ------------------------------------------------------------------
 *   1      2026/10/27  NitrOS-9 FM-11 port
 * Created, from boot_fm11.asm.
+*   2      2026/12/26  NitrOS-9 FM-11 port
+* Reads the drive booted from (BootKind, b1-0), not always the drive 0.
+*   3      2026/12/31  NitrOS-9 FM-11 port
+* 24 bit sector numbers (disks larger than 16MB).
 *
 * Disk layout (see tools/mkdisk.cpp --hdd): sectors 0-1 the IPL (2-31 unused),
 * the RBF volume starts at the sector 32 (the kernel image is its file
@@ -30,7 +34,7 @@
 tylg                set       Systm+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
-edition             set       1
+edition             set       3
 
                     mod       eom,name,tylg,atrv,start,size
 
@@ -48,14 +52,16 @@ name                fcs       /Boot/
                     fcb       edition
 
 * Common booter-required defines
-LSN24BIT            equ       0
+LSN24BIT            equ       1
 FLOPPY              equ       0
 
-* HWInit - binary sector addresses for the drive 0
+* HWInit - binary sector addresses for the boot drive
 *   Exit:  Carry Clear = OK, Set = Error
 HWInit              clr       >DMA2.Mod
                     leax      par,u
-                    lda       #$70
+                    lda       >BootKind
+                    anda      #1                  the unit of the pair
+                    ora       #$70
                     sta       ,x
                     clr       1,x
                     lda       #$11                set command mask
@@ -69,16 +75,22 @@ HWTerm              clrb
                     use       boot_common.asm
 
 * HWRead - Read a 256 byte sector from the device
-*   Entry: X = bits 15-0 of LSN, blockloc,u = ptr to 256 byte sector
+*   Entry: B = bits 23-16 of LSN, X = bits 15-0, blockloc,u = ptr to 256 byte sector
 *   Exit:  X = ptr to data (i.e. ptr in blockloc,u)
 *          Carry Clear = OK, Set = Error
-HWRead              leax      32,x                skip the boot area: the sector
-                    leay      par,u
-                    clr       ,y
+HWRead              leay      par,u
+                    clra
+                    exg       d,x                 D = bits 15-0, X = bits 23-16
+                    addd      #32                 skip the boot area: the sector
+                    std       4,y
+                    tfr       x,d
+                    adcb      #0
+                    stb       3,y
+                    lda       >BootKind
+                    anda      #1
+                    sta       ,y                  the unit
                     clr       1,y
                     clr       2,y
-                    clr       3,y
-                    stx       4,y
                     lda       #1
                     sta       6,y                 256 bytes
                     clr       7,y
@@ -103,7 +115,10 @@ rerr                comb
 Mdc                 pshs      d
                     lda       #$08
                     sta       >MDC.Sel            abort what may be going on
-                    lda       #$20                unit 0, DMA channel 2
+                    lda       >BootKind
+                    lsra
+                    anda      #1                  the unit pair
+                    ora       #$20                DMA channel 2
                     sta       >MDC.Sel
                     lda       ,s
                     sta       >MDC.Cmd

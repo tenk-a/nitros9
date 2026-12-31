@@ -40,15 +40,15 @@ The sectors are 256 bytes
   the larger `kkfep` and its dictionary `SYS/kkdic.dic` are there too:
   change the `tkkfep` line of the startup to use it.
   The 2D disks have no room for all this: no `mix` for them.
-- The DriveWire host volume: `ni20mix`, `ni11mix` and `nis1mix` also make
+- The DriveWire host volume: `ni20mix` and `nis1mix` also make
   the same name with `.dsk` (120MB, RBF), to serve as `/X0`:
   every command of the recipe, `SYS`, `DEFS`, the files of the `mix`,
-  and on the FM77AV and the FM-11 `tkkfep` and `kkfep` with the large
-  dictionaries.
+  and on the FM77AV `tkkfep` and `kkfep` with the large dictionaries.
   The other `mix` disks of the same machine use it as well.
 - `ni11hd`: a raw image of the FM-11 hard disk M2233B (`.img`, 10,321,920
-  bytes, `ni11l2hd.img` in `diskimage/`) that boots with `/DD` = `/W0`;
-  the contents of `ni11mix`.
+  bytes, `ni11l2_hdd.img` in `diskimage/`) that boots;
+  the contents of `ni11mix` and `DEFS`.
+  `drivewire-svr` can serve it as `/X0` too (it skips the boot area).
 - FM-11: `HD` has the files and the procedure file `install` to make the hard
   disk `/W0` a boot disk (`level1/fm11/tec_memo.md`).
 - DriveWire: FM-11 RS-232C channel 0; MB-S1 the built-in RS-232C;

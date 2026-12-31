@@ -7,7 +7,7 @@
 LEVEL = 2
 HD = 1
 RECIPE = fm11_dw
-RBF = rbf rbfm11 rbfm11h rbfm11d $(DDDESC) d0_fm11 d1_fm11 h0_fm11 h1_fm11 w0_fm11 w1_fm11 rbdw dwio dwcfg x0_dw x1_dw
+RBF = rbf rbfm11 rbfm11h rbfm11d $(DDDESC) d0_fm11 d1_fm11 h0_fm11 h1_fm11 w0_fm11 w1_fm11 w2_fm11 w3_fm11 rbdw dwio dwcfg x0_dw x1_dw
 # dwtime: the time from the server (the command source is the FM77AV one); the startup file
 # runs it, and ensuretm asks for the time only when the server did not answer
 CMDS_EXTRA = dwtime dw telnet inetd

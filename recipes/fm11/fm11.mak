@@ -34,12 +34,23 @@ HDD ?= 0
 DDDESC = ddd0_fm11
 IPLSRC = $(L1PD)/boot/ipl.asm
 ifeq ($(HDD),1)
-# the hard disk (MDC): 40320 sectors of 256 bytes; the IPL in sectors 0-1, the RBF volume (40288 sectors)
+# the hard disk (MDC), sectors of 256 bytes; the IPL in sectors 0-1, the RBF volume
 # from sector 32 with the kernel image as its file OS9Kernel (mkdisk records its place in LSN0)
 DSKIMAGE ?= l$(LEVEL)_$(RECIPE).img
 BOOTMOD = boot_fm11d
-FORMAT = -l40288
-MKDISKFLAGS = --hdd
+# HDTYPE: the type of the hard disk (its size); the sectors of the volume = cylinders * heads * 32 - 32
+HDTYPE ?= M2233B
+HDSECS_M2231B = 20064
+HDSECS_M2230B = 20128
+HDSECS_M2232B = 30112
+HDSECS_M2233B = 40288
+HDSECS_M2234B = 60448
+HDSECS_M2235B = 80608
+HDSECS_M2241B = 95584
+HDSECS_M2242B = 167296
+HDSECS_M2243B = 262912
+FORMAT = -l$(HDSECS_$(HDTYPE))
+MKDISKFLAGS = --hdd=$(HDTYPE)
 DDDESC = ddw0_fm11
 IPLSRC = $(L1PD)/boot/ipl_hd.asm
 else ifeq ($(HD),1)
@@ -65,7 +76,7 @@ AFLAGS += $(AFLAGS_EXTRA)
 LFLAGS += -L $(LIBDIR) -lcoco -lnet -lalib
 LFLAGS += $(LFLAGS_EXTRA)
 
-RBF ?= rbf rbfm11 rbfm11h rbfm11d $(DDDESC) d0_fm11 d1_fm11 h0_fm11 h1_fm11 w0_fm11 w1_fm11
+RBF ?= rbf rbfm11 rbfm11h rbfm11d $(DDDESC) d0_fm11 d1_fm11 h0_fm11 h1_fm11 w0_fm11 w1_fm11 w2_fm11 w3_fm11
 # KANJI=1 (the default): the console driver with the sub CPU routine fmstr.s09 (Shift-JIS from the kanji ROM,
 # the FM control codes); KANJI=0: the plain driver (sub CPU PUT, ASCII only)
 KANJI ?= 1
@@ -94,7 +105,7 @@ CMDS += $(CMDS_BASE) ensuretm fminfo hdboot \
 all: libs $(DSKIMAGE)
 
 # for `hdboot` on the target: the IPL (sectors 0-1), the kernel file and the OS9Boot of a hard disk
-# with the modules of this recipe (/DD = /W0)
+# with the modules of this recipe (/DD = the drive booted from)
 ifeq ($(HDD),1)
 all: ipl.hd kernel.hd os9boot.hd
 endif
@@ -194,16 +205,22 @@ $(MODDIR)/h0_fm11: rbfm11desc.asm | $(MODDIR)
 $(MODDIR)/h1_fm11: rbfm11desc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=1 -DHD=1
 
-# Hard disk (MDC): the driver and the descriptors W0 W1 (volume starts at sector 32 of the disk)
+# Hard disk (MDC): the driver and the descriptors W0-W3 (volume starts at sector 32 of the disk)
 $(MODDIR)/w0_fm11: rbfm11ddesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=0
 
 $(MODDIR)/w1_fm11: rbfm11ddesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=1
 
-# /DD of the disk made with HDD=1
+$(MODDIR)/w2_fm11: rbfm11ddesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=2
+
+$(MODDIR)/w3_fm11: rbfm11ddesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=3
+
+# /DD of the disk made with HDD=1 (the drive booted from)
 $(MODDIR)/ddw0_fm11: rbfm11ddesc.asm | $(MODDIR)
-	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=0 -DDD=1
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDD=1
 
 clean:
 	$(RM) *.list *.map bootfile $(KERNELFILE) *.dsk *.2d *.2hd *.hd ipl.bin buildinfo fmstr.bin

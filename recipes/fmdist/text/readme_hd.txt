@@ -2,12 +2,13 @@
 with DriveWire and extra commands
 
 A raw image of a hard disk M2233B: 10,321,920 bytes
-(315 cylinders, 4 heads, 32 sectors of 256 bytes), the
-only size the driver knows.
+(315 cylinders, 4 heads, 32 sectors of 256 bytes).  The
+driver knows the types M2230B (5MB) to M2243B (67MB).
 
 Boot (Fm11.exe, 6809 mode): set this image as HDD0 on
 the page HDD; on the page DIPSW check only HDD under
-Boot Drive, with Drive 0.  /DD is /W0, this disk.
+Boot Drive, with Drive 0 (HDD1 to HDD3: Drive 1 to 3).
+The hard disks are /W0 to /W3; /DD is this disk.
 
 Floppy disks: /D0 /D1 (2D), /H0 /H1 (2HD).
 
@@ -22,4 +23,10 @@ dwtime    the time from the server
           manual, exit goes back
 
 Keep OS9Boot and OS9Kernel: the boot code reads them.
+DEFS      the definitions for asm
 LICENSE   the licenses
+
+On a DriveWire server: drivewire-svr takes this image
+as drive 0 too; on an FM-11 started from a floppy disk
+it is /X0.  Never use it as HDD0 and on the server at
+the same time.

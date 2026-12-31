@@ -18,6 +18,8 @@
 * A sector is tried up to 10 times (was 4): 4 times as it is, then with the
 * head recalibrated and stepped one cylinder past the one wanted and back
 * before each try.  Not ready is tried 4 times, write protect ends at once.
+*   6      2026/12/30  NitrOS-9 FM-11 port
+* 2HD: disks whose volume starts at cylinder 0 (all tracks 26 x 256 bytes).
 *
 * Media: 2D, 40 cylinders x 2 sides x 16 sectors x 256 bytes, or 2HD, 77
 * cylinders x 2 sides x 26 sectors x 256 bytes (the first track is 26 x 128
@@ -28,6 +30,13 @@
 *     RBF track t = physical cylinder t+1   (Phys0 below)
 *     LSN -> (RBF track, side, sector) is done with DD.SPT / DD.FMT
 *     like rb1773; sector numbers on the disk are 1-based.
+*
+* 2HD disks with the first track in 26 x 256 bytes as well: the volume starts
+* at physical cylinder 1 as above, or at cylinder 0.  RBF reads LSN 0 whenever
+* it opens a path, and that is where the driver finds out (DoIO): cylinder 1
+* comes first; when its sector 1 is not an LSN 0 (ChkL0), cylinder 0 is tried;
+* when that is none either, it is cylinder 1.  The table base keeps the
+* cylinder for each drive.  Formatting always makes the volume at cylinder 1.
 *
 * The FDC registers are at fixed addresses (defs/fm11.d, FDC.*), V.PORT is
 * not used.  The sector data go through the DMA of the FDC (DmaGo, DmaSet:
@@ -90,7 +99,7 @@
 tylg                set       Drivr+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
-edition             set       5
+edition             set       6
 
 * Configuration
                     ifndef    DMA
@@ -139,6 +148,10 @@ sec                 rmb       1                   sector 1..16 (1..26)
 side                rmb       1                   side 0/1
 op                  rmb       1                   0 = read, 1 = write
 vflag               rmb       1                   verify mismatch flag
+lsn0                rmb       1                   1 = the sector is LSN 0
+                    ifne      HD
+base                rmb       N.Drives            physical cylinder of RBF track 0 of each drive
+                    endc
 size                equ       .
 
                     fcb       DIR.+SHARE.+PEXEC.+PWRIT.+PREAD.+EXEC.+UPDAT.
@@ -179,6 +192,10 @@ in1                 sta       DD.TOT,x            bogus value: no LSN0 read yet
                     leax      DRVMEM,x
                     decb
                     bne       in1
+                    ifne      HD
+                    ldd       #Phys0*256+Phys0
+                    std       base,u
+                    endc
                     clr       >D.DskTmr           motor is off
                     clr       VIRQSta,u
                     lda       #C.Frc
@@ -272,7 +289,62 @@ DoIO                lbsr      SelDrv
                     lbsr      Locate
                     bcs       io9
                     lda       #Tries
-                    pshs      a                   0,s = tries left
+                    bsr       XferN
+                    bcs       io9
+                    tst       op,u
+                    bne       io8                 a write: done
+                    tst       lsn0,u
+                    beq       io8
+                    ifne      HD
+                    lbsr      ChkL0
+                    beq       l0.ok               the volume starts at cylinder 1
+                    clr       cyl,u               at cylinder 0?
+                    lda       #Easy
+                    bsr       XferN
+                    bcs       l0.1
+                    lbsr      ChkL0
+                    beq       l0.ok
+                    bra       l0.2
+l0.1                cmpb      #E$Seek
+                    bne       io.err              not a matter of the format
+l0.2                lda       #Phys0              no: cylinder 1 as it is
+                    sta       cyl,u
+                    lda       #Tries
+                    bsr       XferN
+                    bcs       io9
+l0.ok               lbsr      DrvBase
+                    lda       cyl,u
+                    sta       b,x
+                    endc
+* LSN0 was read: copy it into the drive table
+                    ldx       PD.BUF,y
+                    pshs      y
+                    ldy       lastdrv,u
+                    ldb       #DD.SIZ
+io2                 lda       ,x+
+                    sta       ,y+
+                    decb
+                    bne       io2
+                    puls      y
+                    ldx       lastdrv,u
+                    lda       DD.FMT,x
+                    bita      #FMT.SIDE           double sided disk?
+                    beq       io8
+                    lda       PD.SID,y            path descriptor allows 2 sides?
+                    cmpa      #2
+                    bhs       io8
+                    comb
+                    ldb       #E$BTyp
+                    rts
+io8                 clrb
+io9                 rts
+                    ifne      HD
+io.err              orcc      #Carry
+                    rts
+                    endc
+
+* XferN - read or write the sector (cyl, side, sec), up to A tries
+XferN               pshs      a                   0,s = tries left
 io1                 lbsr      XferOnce
                     bcc       io.ok
                     cmpb      #E$WP
@@ -299,39 +371,35 @@ io3                 dec       ,s
                     bra       io1
 io.fail             orcc      #Carry
                     leas      1,s
-io9                 rts
+                    rts
 io.ok               leas      1,s
-                    tst       op,u
-                    bne       io8                 a write: done
-                    lda       cyl,u
-                    cmpa      #Phys0
-                    bne       io8
-                    lda       sec,u
-                    deca
-                    ora       side,u
-                    bne       io8                 not LSN 0
-* LSN0 was read: copy it into the drive table
-                    ldx       PD.BUF,y
-                    pshs      y
-                    ldy       lastdrv,u
-                    ldb       #DD.SIZ
-io2                 lda       ,x+
-                    sta       ,y+
-                    decb
-                    bne       io2
-                    puls      y
-                    ldx       lastdrv,u
-                    lda       DD.FMT,x
-                    bita      #FMT.SIDE           double sided disk?
-                    beq       io8
-                    lda       PD.SID,y            path descriptor allows 2 sides?
-                    cmpa      #2
-                    bhs       io8
-                    comb
-                    ldb       #E$BTyp
+                    clrb
                     rts
-io8                 clrb
+                    ifne      HD
+
+* ChkL0 - is the sector in PD.BUF the LSN 0 of a 2HD disk?  Exit: Z set = yes
+ChkL0               ldx       PD.BUF,y
+                    ldd       DD.SPT,x
+                    cmpd      #SPT
+                    bne       cl9
+                    cmpb      DD.TKS,x
+                    bne       cl9
+                    lda       DD.TOT,x
+                    bne       cl9
+                    ldd       DD.TOT+1,x
+                    beq       cl8
+                    cmpd      #Cyls*2*SPT
+                    bhi       cl9
+                    clra                          yes
+cl9                 rts
+cl8                 inca                          no sectors: not one
                     rts
+
+* DrvBase - B,X = entry of the current drive in the table base
+DrvBase             ldb       drvnum,u
+                    leax      base,u
+                    rts
+                    endc
 
 * XferOnce - one attempt: seek, then read, or write (+ verify)
 XferOnce            lda       cyl,u
@@ -698,16 +766,27 @@ skok                clrb
 skrts               rts
 
 * Locate - LSN B:X to cylinder, side and sector (cyl, side, sec in the
-* static storage).  LSN0 is always cylinder Phys0, side 0, sector 1.
+* static storage).  LSN0 is cylinder Phys0, side 0, sector 1; 2HD: base of the
+* drive instead of Phys0, but a read of LSN0 starts at Phys0 (DoIO).
 Locate              tstb
                     bne       lc.bad              LSN above 65535
                     clr       side,u
+                    clr       lsn0,u
                     leax      ,x
                     bne       lc1
+                    ifne      HD
+                    tst       op,u
+                    beq       lc0
+                    lbsr      DrvBase
+                    lda       b,x
+                    bra       lc01
+lc0
+                    endc
                     lda       #Phys0
-                    sta       cyl,u
+lc01                sta       cyl,u
                     lda       #1
                     sta       sec,u
+                    sta       lsn0,u
                     clrb
                     rts
 lc1                 tfr       x,d
@@ -733,7 +812,13 @@ lc4                 addd      DD.SPT,x            B = sector in track, 0-based
                     lsra                          carry = side
                     bcc       lc5
                     inc       side,u
-lc5                 adda      #Phys0
+lc5
+                    ifne      HD
+                    lbsr      DrvBase
+                    adda      b,x
+                    else
+                    adda      #Phys0
+                    endc
                     sta       cyl,u
                     clrb
                     rts
@@ -811,6 +896,13 @@ SSWTrk              lbsr      SelDrv
                     anda      #1
                     sta       side,u
                     lda       R$U+1,x
+                    ifne      HD
+                    pshs      a
+                    lbsr      DrvBase
+                    lda       #Phys0              the volume that is made starts there
+                    sta       b,x
+                    puls      a
+                    endc
                     adda      #Phys0
                     sta       cyl,u
                     lbsr      Seek

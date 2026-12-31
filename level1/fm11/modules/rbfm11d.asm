@@ -7,6 +7,11 @@
 *   1      2026/10/27  NitrOS-9 FM-11 port
 * Created.  Level 1 and Level 2 (the DMA address of Level 2 is the physical
 * one, see DmaLoad).
+*   2      2026/12/26  NitrOS-9 FM-11 port
+* Drives 0-3 (were 0 and 1); /DD of a hard disk is the drive booted from.
+*   3      2026/12/31  NitrOS-9 FM-11 port
+* SS.DSize asks the MDC for the type of the drive: M2230B to M2243B (was the
+* size of the M2233B only).
 *
 * The controller (MDC, $FDC0-$FDC3) takes a command byte, then 2 or 8
 * parameter bytes, does the transfer by DMA channel 2 with the last
@@ -22,7 +27,7 @@
 * Hardware facts: the Fm11 simulator source (MainCpu.cpp Fm11MDC,
 * Fm11MDCSetData).  The drives are
 * attached to the emulator as image files; the type (geometry) is chosen
-* from the size of the file and is not needed here.
+* from the size of the file.  Only SS.DSize needs it (command $14).
 *
 * Level 2: a sector buffer that crosses a 4KB page cannot be moved by one
 * DMA command (the pages need not be next to each other): the transfer goes
@@ -46,19 +51,19 @@
 tylg                set       Drivr+Objct
 atrv                set       ReEnt+rev
 rev                 set       $00
-edition             set       1
+edition             set       3
 
 * Configuration
                     ifndef    FORCEWIN
 FORCEWIN            set       0                   1 = test: Level 2 always uses the window
                     endc
-N.Drives            equ       2                   drives 0 and 1 (unit pair 0)
+N.Drives            equ       4                   drives 0-3 (two unit pairs)
 Phys0               equ       32                  sector of RBF LSN 0
 Tries               equ       3
-Volume              equ       315*4*32-Phys0      sectors of the volume (M2233B)
 
 * MDC commands
 C.Mask              equ       $11                 set command mask (binary address)
+C.Type              equ       $14                 read the type of the drive
 C.Read              equ       $22
 C.Write             equ       $23
 
@@ -110,27 +115,92 @@ in2                 clr       ,x+
                     decb
                     bne       in2
                     clr       >DMA2.Mod           the transfers are done by DMA only on command
-                    clrb
+* The descriptor DD of a hard disk (IT.DRV = DrvBoot) gets the drive the boot
+* ROM started from (DIP switches), before IOMan copies it to a path descriptor.
+                    lda       IT.DRV,y
+                    cmpa      #DrvBoot
+                    bne       in3
+                    lda       >BootKind
+                    bmi       in4                 booted from a hard disk
+                    clra
+in4                 anda      #3
+                    sta       IT.DRV,y
+in3                 clrb
                     rts
 
 Term                clrb
                     rts
 
 * GetStat: SS.DSize (the descriptor has TYPH.DSQ) gives the size of the volume
-* for `format`: A = 1 (256 byte sectors), B = 0 (a sector count), X:Y = sectors
+* for `format`: A = 1 (256 byte sectors), B = 0 (a sector count), X:Y = sectors.
+* The MDC tells the type of the drive; the volume is the disk without its first
+* Phys0 (32) sectors, 32 sectors for each track of a head but the first one.
 GetStat             ldx       PD.RGS,y
                     ldb       R$B,x
                     cmpb      #SS.DSize
                     bne       gs9
+                    lbsr      SelDrv
+                    bcs       gs8
+                    lda       drvnum,u
+                    anda      #1
+                    sta       parm,u
+                    clr       parm+1,u
+                    lda       #C.Type
+                    ldb       #2
+                    lbsr      MdcCmd
+                    bcs       gs.nr
+                    lda       res,u
+                    bmi       gs.nr
+                    leax      TypTbl,pcr
+gs1                 lda       ,x+                 the type
+                    beq       gs.bt               not in the table
+                    cmpa      res+4,u
+                    beq       gs2
+                    leax      2,x
+                    bra       gs1
+gs2                 ldd       ,x                  cylinders * heads
+                    subd      #1                  less the first track
+                    ldx       PD.RGS,y
+                    std       R$Y,x               * 32 = X:Y
+                    clr       R$X,x
+                    clr       R$X+1,x
+                    lda       #5
+gs3                 lsl       R$Y+1,x
+                    rol       R$Y,x
+                    rol       R$X+1,x
+                    deca
+                    bne       gs3
                     lda       #1
                     sta       R$A,x
                     clr       R$B,x
-                    clr       R$X,x
-                    clr       R$X+1,x
-                    ldd       #Volume
-                    std       R$Y,x
 gs9                 clrb
                     rts
+gs.nr               ldb       #E$NotRdy
+                    bra       gs7
+gs.bt               ldb       #E$BTyp
+gs7                 orcc      #Carry
+gs8                 rts
+
+* The types of the MDC and their cylinders * heads (32 sectors of 256 bytes)
+TypTbl              fcb       $04
+                    fdb       157*4               M2231B
+                    fcb       $08
+                    fdb       315*2               M2230B
+                    fcb       $05
+                    fdb       157*6               M2232B
+                    fcb       $09
+                    fdb       315*4               M2233B
+                    fcb       $0A
+                    fdb       315*6               M2234B
+                    fcb       $0C
+                    fdb       315*8               M2235B
+                    fcb       $14
+                    fdb       747*4               M2241B
+                    fcb       $15
+                    fdb       747*7               M2242B
+                    fcb       $16
+                    fdb       747*11              M2243B
+                    fcb       0
 
 * SetStat: SS.Reset and SS.WTrk (the physical format of `format`) do nothing:
 * the disk image has no tracks to write
@@ -255,19 +325,14 @@ xo8
                     puls      cc
                     clrb
                     rts
-xo.nrdy             leax      modeok,u            the drive state is unknown: set the mode again
-                    clr       ,x
-                    clr       1,x
+xo.nrdy             ldd       #0                  the drive state is unknown: set the mode again
+                    std       modeok,u
+                    std       modeok+2,u
                     ldb       #E$NotRdy
                     bra       xo9
 xo.err              lda       res+2,u
                     cmpa      #$02                drive not ready
-                    bne       xo4
-                    leax      modeok,u
-                    clr       ,x
-                    clr       1,x
-                    ldb       #E$NotRdy
-                    bra       xo9
+                    beq       xo.nrdy
 xo4                 lda       res+1,u
                     cmpa      #$02                sector not found
                     bne       xo5

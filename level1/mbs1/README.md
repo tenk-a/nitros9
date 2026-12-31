@@ -15,7 +15,7 @@ sectors of the disk to `$0100` and runs them, and gives a sector read
     cd recipes/mbs1/floppy2d && make         # l1_mbs1.2d (raw), l1_mbs1.d88
     cd recipes/mbs1/floppy2hd && make        # l1_mbs1.2hd (raw), l1_mbs1.d88
 
-The D88 is made by `d77img` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
+The D88 is made by `dskcnv` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
 (default: the tree that holds this one as `09/NitrOS9`).
 
 ## Run

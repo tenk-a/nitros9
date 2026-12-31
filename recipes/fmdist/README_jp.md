@@ -40,14 +40,15 @@
   大きい `kkfep` と辞書 `SYS/kkdic.dic` もあり、
   startup の `tkkfep` の行を替えればそちらを使える。
   2D のディスクにはこれだけの場所が無いので、2D の `mix` は無い。
-- DriveWire のホストのボリューム: `ni20mix`、`ni11mix`、`nis1mix` は、
+- DriveWire のホストのボリューム: `ni20mix`、`nis1mix` は、
   同じ名前の `.dsk` (120MB、RBF) も作る。`/X0` として使うもので、
   レシピのコマンド全部、`SYS`、`DEFS`、`mix` のファイルが入る。
-  FM77AV と FM-11 では、`tkkfep`、`kkfep` と大きい辞書も入る。
+  FM77AV では、`tkkfep`、`kkfep` と大きい辞書も入る。
   同じ機種のほかの `mix` もこれを使う。
 - `ni11hd`: FM-11 のハードディスク M2233B の生イメージ (`.img`、10,321,920
-  バイト、`diskimage/` では `ni11l2hd.img`)。`/DD` = `/W0` で起動する。
-  中身は `ni11mix` と同じ。
+  バイト、`diskimage/` では `ni11l2_hdd.img`)。そのまま起動する。
+  中身は `ni11mix` と `DEFS`。`drivewire-svr` にも流用できる
+  (起動用の領域を飛ばして読む)。
 - FM-11: `HD` に、ハードディスク `/W0` を起動ディスクにするファイルと
   手続きファイル `install` がある (`level1/fm11/tec_memo_jp.md`)。
 - DriveWire: FM-11 は RS-232C のチャネル 0、MB-S1 は内蔵の RS-232C、

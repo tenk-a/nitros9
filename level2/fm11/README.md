@@ -23,11 +23,15 @@ the boot to the time prompt about 40 s.  There is no hardware clock:
 
 ### Hard disk image
 
-`recipes/fm11/l2_hdd` (`l2_fm11.img`) boots from the hard disk: `/DD` is `/W0`.
+`recipes/fm11/l2_hdd` (`l2_fm11.img`) boots from the hard disk.
 Set the image as HDD0 on the page HDD of the settings;
 on the page DIPSW check only HDD under Boot Drive,
 with Drive 0 (2HD FDD and 2D FDD off).
-The only size is the M2233B (10,321,920 bytes, about 10MB).
+HDD1-HDD3 boot too, with Drive 1-3.  The disks are `/W0`-`/W3`,
+`/DD` is the one booted from.
+The sizes are those of the M2230B (about 5MB) to the M2243B (about 67MB);
+`make HDTYPE=M2243B` chooses the size of the image (M2233B, about 10MB,
+when not given).
 
 ## Pieces
 

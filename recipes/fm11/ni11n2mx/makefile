@@ -2,5 +2,4 @@
 CPU = 6309
 override DIST = ni11n2mx
 override DISTMACH = the Fujitsu FM-11 with a HD6309, 2HD
-override DISTHOST = 0
 include ../ni11mix/makefile

@@ -50,7 +50,7 @@ Dma0Mod             EQU       IO.Base+$50         DMA channel 0 (2D FDC) mode, b
 Dma1Mod             EQU       IO.Base+$51         DMA channel 1 (2HD FDC) mode
 PalReg              EQU       IO.Base+$98         8 bytes: the palette of the graphic screen (plane value -> colour 0-15); 0 after a reset
 DspSel              EQU       IO.Base+$A0         write: b0-1 the text, b2-3 the graphic screen shown ($0F: both)
-BootKind            EQU       $FFEA               left by the boot ROM: $40 booted from 2HD, $20 from 2D
+BootKind            EQU       $FFEA               left by the boot ROM: $80 hard disk, $40 2HD, $20 2D; b1-0 the drive
 
 IM.PTM              EQU       %00010000           $FD02 mask / ($FD03 source b0: IS.PTM)
 IS.PTM              EQU       %00000001
@@ -116,6 +116,7 @@ DMA2.Mod            EQU       IO.Base+$52
 * (the bytes after DD.OPT, free in the identification sector).
 DD.KRN              EQU       DD.OPT+32           3 bytes: LSN of the kernel file
 DD.KSZ              EQU       DD.KRN+3            1 byte: its size in sectors
+DrvBoot             EQU       $FF                 IT.DRV of /DD on a hard disk: Init of rbfm11d puts the boot drive there
 
 DMA.Adr            EQU       DMA.Base+0
 DMA.Cnt             EQU       DMA.Base+2

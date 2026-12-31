@@ -10,13 +10,13 @@
 # dictionary file of tkkfep, on mix, base and the host volume) and DISTKK (that of kkfep),
 # DISTREADME (another README than that of DISTKIND: hd), DISTHOST = 1 (a mix: also the DriveWire
 # host volume $(DIST).dsk, 120MB, every command and what the mix has, with the large
-# dictionaries), DSKIMAGE (fm7 / fm7av: $(DIST).d77, the others: the raw $(DIST).2d or .2hd), and
+# dictionaries; the FM-11 has ni11hd instead), DSKIMAGE (fm7 / fm7av: $(DIST).d77, the others: the raw $(DIST).2d or .2hd), and
 # includes this file after the port's .mak.
 # These come from the fm-7-11-misc tree RETROROOT (default: the tree that holds this one as
 # 09/NitrOS9): the UNIX-like commands (09/nitros9prog/unixtools/bin and src/man, to /DD/BIN and
 # /DD/USR/SHARE/MAN), their license 09/nitros9prog/LICENSE; kkfep and tkkfep (09/kkfep/bin), their
 # license 09/kkfep/LICENSE and dictionaries (tools/kkdic/bin); the D77 of the raw images is made
-# by cmds/d77img.
+# by cmds/dskcnv.
 
 -include $(NITROS9DIR)/local/port.mak
 RETROROOT ?= $(abspath $(NITROS9DIR)/../..)
@@ -28,7 +28,7 @@ UTCMDS = $(filter-out $(addprefix $(UTDIR)/bin/,$(UTSKIP) man),$(wildcard $(UTDI
 PROGLIC ?= $(RETROROOT)/09/nitros9prog/LICENSE
 DISTTXT = $(NITROS9DIR)/recipes/fmdist/text
 DISTREADME ?= $(DISTKIND)
-D77IMG ?= $(RETROROOT)/cmds/d77img
+DSKCNV ?= $(RETROROOT)/cmds/dskcnv
 KKFEP ?= $(RETROROOT)/09/kkfep/bin/kkfep
 TKKFEP ?= $(RETROROOT)/09/kkfep/bin/tkkfep
 KKFEPLIC ?= $(RETROROOT)/09/kkfep/LICENSE
@@ -62,7 +62,7 @@ ifneq ($(HDD),1)
 all: $(DIST).d77
 endif
 $(DIST).d77: $(DSKIMAGE)
-	$(D77IMG) to-d77 $< $@ --name "$(DISTD77NAME)"
+	$(DSKCNV) conv -q -n"$(DISTD77NAME)" $< $@
 endif
 
 # the Level 1 recipes put nothing in SYS
@@ -71,9 +71,9 @@ SYS_TEXT_FILES = $(addprefix $(NITROS9DIR)/level1/sys/,errmsg password)
 DISTSYS = $(SYS_TEXT_FILES)
 endif
 
-# the name of the finished disk (mkall.sh): base mix hd basek -> the level + bt mx hd bk
+# the name of the finished disk (mkall.sh): base mix hd basek -> the level + bt mx _hdd bk
 DISTPUB1 = $(subst basek,l$(LEVEL)bk,$(DIST))
-DISTPUB = $(subst hd,l$(LEVEL)hd,$(subst mix,l$(LEVEL)mx,$(subst base,l$(LEVEL)bt,$(DISTPUB1))))
+DISTPUB = $(subst hd,l$(LEVEL)_hdd,$(subst mix,l$(LEVEL)mx,$(subst base,l$(LEVEL)bt,$(DISTPUB1))))
 DISTSUBST = sed -e 's|@NAME@|$(DISTPUB)|g' -e 's|@MACHINE@|$(DISTMACH)|g' -e 's|@DW@|$(DISTDW)|g' \
 	-e 's|@LEVEL@|$(LEVEL)|g'
 
@@ -139,6 +139,11 @@ ifneq ($(DISTSYS),)
 endif
 ifneq ($(DISTHD),)
 	$(call disthd,$(FSIMAGE))
+endif
+ifeq ($(HDD),1)
+	$(MAKDIR) $(FSIMAGE),DEFS
+	$(CPL) $(addprefix $(DEFSDIR)/,$(DISTDEFS)) $(FSIMAGE),DEFS
+	$(OS9ATTR_TEXT) $(foreach file,$(DISTDEFS),$(FSIMAGE),DEFS/$(file))
 endif
 ifeq ($(DISTKIND),mix)
 	$(call distprogs,$(FSIMAGE))

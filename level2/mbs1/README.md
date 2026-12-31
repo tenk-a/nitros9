@@ -15,7 +15,7 @@ text screen services (`VPUT`, `VSCRL`, `VCLS`) that Level 2 needs.
     export NITROS9DIR=$HOME/nitros9          # your checkout
     cd recipes/mbs1/l2_2d && make            # l2_mbs1.2d (raw), l2_mbs1.d88
 
-The D88 is made by `d77img` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
+The D88 is made by `dskcnv` of the fm-7-11-misc tree: `RETROROOT=<that tree>`
 (default: the tree that holds this one as `09/NitrOS9`).
 
 ## Run

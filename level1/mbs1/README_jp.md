@@ -15,7 +15,7 @@ Boot モジュールが使うセクタ読み出し (`DREAD`、`$F000`) も持つ
     cd recipes/mbs1/floppy2d && make         # l1_mbs1.2d (raw), l1_mbs1.d88
     cd recipes/mbs1/floppy2hd && make        # l1_mbs1.2hd (raw), l1_mbs1.d88
 
-D88 は fm-7-11-misc のツリーの `d77img` で作る:
+D88 は fm-7-11-misc のツリーの `dskcnv` で作る:
 `RETROROOT=<そのツリー>` (既定: これを `09/NitrOS9` として持つツリー)。
 
 ## 動かす

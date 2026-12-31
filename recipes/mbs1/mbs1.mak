@@ -3,7 +3,7 @@
 # The disk is a 2D image: 40 cylinders x 2 sides x 16 sectors x 256 bytes.
 # Cylinder 0 is the boot cylinder (the IPL in sectors 1-2, the kernel image
 # after them, 15 sectors at most); the RBF volume starts at cylinder 1.
-# The result is a raw image (.2d); with d77img also a D88 (.d88), the
+# The result is a raw image (.2d); with dskcnv also a D88 (.d88), the
 # format EmuB-S1 mounts.  The machine runs with the replacement ROM
 # S1BAS2.ROM.
 
@@ -38,11 +38,11 @@ DSKIMAGE ?= l$(LEVEL)_$(RECIPE).$(DSKEXT)
 D88IMAGE = $(DSKIMAGE:.$(DSKEXT)=.d88)
 FSIMAGE = fs.dsk
 STARTUP ?= $(NITROS9DIR)/level1/$(PORT)/startup
-# the raw image to D88: d77img of the fm-7-11-misc tree RETROROOT (default: the tree that
+# the raw image to D88: dskcnv of the fm-7-11-misc tree RETROROOT (default: the tree that
 # holds this one as 09/NitrOS9).  local/port.mak (optional) can set the defaults.
 -include $(NITROS9DIR)/local/port.mak
 RETROROOT ?= $(abspath $(NITROS9DIR)/../..)
-D77 ?= $(RETROROOT)/cmds/d77img
+D77 ?= $(RETROROOT)/cmds/dskcnv
 MAXKERN = 15
 
 AFLAGS += -I.
@@ -121,7 +121,7 @@ $(DSKIMAGE): ipl.bin kernelfile $(FSIMAGE)
 	echo "$@: $$n kernel sectors"
 
 $(D88IMAGE): $(DSKIMAGE)
-	$(D77) to-d77 $< $@ --name NITROS9-MBS1
+	$(D77) conv -q -nNITROS9-MBS1 $< $@
 
 # Command rules
 # fminfo: the machine, the memory and the CPU (the welcome lines of the startup)

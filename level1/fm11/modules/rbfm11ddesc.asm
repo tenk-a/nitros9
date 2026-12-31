@@ -6,12 +6,16 @@
 * ------------------------------------------------------------------
 *   1      2026/10/27  NitrOS-9 FM-11 port
 * Created.
+*   2      2026/12/26  NitrOS-9 FM-11 port
+* W2 and W3; DD is the drive booted from.
 *
-* Assemble with -DDNum=<0|1> for the drives W0 and W1 and with -DDD=1 for the
-* system default drive descriptor "DD" (a disk booted from the hard disk).
+* Assemble with -DDNum=<0-3> for the drives W0 to W3 and with -DDD=1 for the
+* system default drive descriptor "DD" (a disk booted from the hard disk): its
+* drive number is DrvBoot until Init of rbfm11d puts the drive booted from there.
 *
 * The geometry is that of the M2233B (315 cylinders, 4 heads, 32 sectors of
-* 256 bytes); the driver addresses sectors in binary, so only the volume
+* 256 bytes), only nominal: the driver tells `format` the size of the drive that
+* is there and addresses sectors in binary, so only the volume
 * (LSN0, made on the host with `os9 format -l<sectors>`) matters.  The volume
 * starts at the sector 32 of the disk (the first track is the boot area).
 
@@ -31,6 +35,9 @@ DNum                set       0
                     endc
                     ifndef    DD
 DD                  set       0
+                    endc
+                    ifne      DD
+DNum                set       DrvBoot
                     endc
 Type                set       TYP.HARD+TYP.256+TYPH.DSQ
 Density             set       DNS.MFM

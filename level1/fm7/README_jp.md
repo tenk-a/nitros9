@@ -12,7 +12,7 @@ make -C $NITROS9DIR/recipes/fm7/floppy   # -> l1_fm7.d77 (and l1_fm7.2d, fs.dsk)
 ```
 
 lwtools (lwasm、lwlink、lwar)、ToolShed (`os9`)、make と C++ コンパイラが要る。
-D77 は fm-7-11-misc のツリーの `d77img` で作る:
+D77 は fm-7-11-misc のツリーの `dskcnv` で作る:
 `RETROROOT=<そのツリー>` (既定: これを `09/NitrOS9` として持つツリー)。
 
 ## エミュレータ

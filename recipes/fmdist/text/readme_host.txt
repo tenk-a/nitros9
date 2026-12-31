@@ -1,4 +1,4 @@
-@NAME@.dsk: the DriveWire host volume for @NAME@
+The DriveWire host volume for @NAME@
 (NitrOS-9 Level @LEVEL@ for @MACHINE@)
 
 Serve it as drive 0 of the DriveWire server; on the

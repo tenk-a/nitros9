@@ -15,7 +15,7 @@ ROM はメモリのバンク (`$A000-$EFFF` RAM、`$F000-$FEFF` ROM)、
     export NITROS9DIR=$HOME/nitros9          # your checkout
     cd recipes/mark5/floppy2d && make        # l1_mark5.2d (raw), l1_mark5.d88
 
-D88 は fm-7-11-misc のツリーの `d77img` で作る:
+D88 は fm-7-11-misc のツリーの `dskcnv` で作る:
 `RETROROOT=<そのツリー>` (既定: これを `09/NitrOS9` として持つツリー)。
 EmuB-S1 では L3 のシステムモード (`SystemMode = 0x0`)、
 2D のドライブ (`FddType = 2`)、`L3BAS.ROM` のある ROM のフォルダを使う。

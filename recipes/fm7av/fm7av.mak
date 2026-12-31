@@ -48,11 +48,11 @@ STARTUP ?= $(L2PD)/startup
 
 IPLSRC = $(L2PD)/boot/ipl.asm
 MKDISK = $(FM7TOOLS)/mkdisk
-# RETROROOT: the fm-7-11-misc tree (d77img, kkfep); the default is the tree that holds
+# RETROROOT: the fm-7-11-misc tree (dskcnv, kkfep); the default is the tree that holds
 # this one as 09/NitrOS9.  local/port.mak (optional) can set the defaults.
 -include $(NITROS9DIR)/local/port.mak
 RETROROOT ?= $(abspath $(NITROS9DIR)/../..)
-D77 = $(RETROROOT)/tools/d77img/bin/d77img
+D77 = $(RETROROOT)/tools/dskcnv/bin/dskcnv
 
 REL = rel_fm7av
 KERNELFILE = kernelfile
@@ -123,14 +123,14 @@ $(FSIMAGE): bootfile $(MODDIR)/sysgo_dd $(addprefix $(MODDIR)/,$(CMDS)) $(STARTU
 $(FM7TOOLS)/mkdisk $(FM7TOOLS)/mkkanjitest: $(FM7TOOLS)/%: $(FM7TOOLS)/%.cpp
 	$(MAKE) -C $(FM7TOOLS) $*
 
-$(D77): $(RETROROOT)/tools/d77img/src/d77img.c
-	$(MAKE) -C $(RETROROOT)/tools/d77img/bld
+$(D77): $(wildcard $(RETROROOT)/tools/dskcnv/src/*.cpp)
+	$(MAKE) -C $(RETROROOT)/tools/dskcnv/src
 
 $(RAW2D): ipl.bin kernelfile $(FSIMAGE) $(MKDISK)
 	$(MKDISK) $@ ipl.bin $(KERNELFILE) --fs $(FSIMAGE) --cyls $(CYLS) --l2
 
 $(DSKIMAGE): $(RAW2D) $(D77)
-	$(D77) to-d77 $< $@ --name NITROS9 --interleave $(INTERLEAVE)
+	$(D77) conv -q -nNITROS9 -I$(INTERLEAVE) $< $@
 
 # Merged command packs
 $(MODDIR)/shell: $(addprefix $(MODDIR)/,$(SHELLMODS)) | $(MODDIR)
